@@ -127,3 +127,11 @@ test('Zutaten auf die Liste: nichts doppelt, Abgehaktes kommt zurück, Menge wir
   });
   assert.deepEqual(plan, [['Hackfleisch', '500 g', 'new'], ['zwiebeln', null, 'open'], ['Spaghetti', null, 'revive'], ['Hackfleisch', null, 'open']]);
 });
+
+test('Papierkorb: gelöschte Listen nur, wenn etwas darin stand', () => {
+  const d = data({
+    lists: [{ id: 'L', kind: 'shopping', name: 'Einkauf', deleted: true, changedAt: NOW }, { id: 'M', kind: 'tasks', name: 'Umzug', deleted: true, changedAt: NOW }],
+    items: [item('a', 'Kartons', { list: 'M' })],
+  });
+  assert.deepEqual(trash(d, NOW, null).map((r) => [r.title, r.area]), [['Umzug', 'tasks']]);
+});

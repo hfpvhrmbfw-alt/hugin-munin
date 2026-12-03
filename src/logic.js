@@ -685,7 +685,7 @@ const trashTitle = {
 
 /**
  * Papierkorb (Idee aus Magpie): als gelöscht markierte Einträge der letzten TRASH_DAYS Tage, neueste zuerst.
- * Fremde private Geschenkideen bleiben verborgen.
+ * Fremde private Geschenkideen und Listen, in denen nie etwas stand, bleiben verborgen.
  * @param {Record<string, object[]>} data alle Sammlungen
  * @param {number} now Zeitpunkt in ms
  * @param {string|null} userId angemeldete Person
@@ -694,12 +694,14 @@ const trashTitle = {
 export function trash(data, now, userId) {
   const since = now - TRASH_DAYS * DAY_MS;
   const kind = new Map((data.lists || []).map((l) => [l.id, l.kind]));
+  const used = new Set((data.items || []).map((i) => i.list));
   const area = (c, r) => (c === 'items' ? kind.get(r.list) || 'tasks' : c === 'lists' ? r.kind : c === 'events' || c === 'calendars' ? 'calendar' : c);
   const out = [];
   for (const [c, title] of Object.entries(trashTitle)) {
     for (const r of data[c] || []) {
       if (!r.deleted || r.changedAt < since) continue;
       if (c === 'gifts' && r.private && r.owner && r.owner !== userId) continue;
+      if (c === 'lists' && !used.has(r.id)) continue; // leere Listen, z. B. die vorab angelegten beim Beitritt zu einem Haushalt
       out.push({ collection: c, id: r.id, title: title(r) || '–', area: area(c, r), deletedAt: r.changedAt });
     }
   }
