@@ -18,7 +18,7 @@ export const TABS = {
 /** Bereiche in der Suche. */
 export const AREA = {
   shopping: 'einkauf', tasks: 'aufgaben', project: 'projekte', calendar: 'kalender', notes: 'notizen', contacts: 'kontakte',
-  gifts: 'geschenke', meals: 'essen', expenses: 'ausgaben', chores: 'haushalt',
+  gifts: 'geschenke', meals: 'essen', expenses: 'ausgaben', chores: 'haushalt', template: 'vorlagen',
 };
 
 /** Module in den Einstellungen: Name und ein Satz, was es kann. */
@@ -121,6 +121,9 @@ export const MSG = {
   backupDue: 'Letzte Sicherung vor über einem Monat. Alles liegt nur auf diesem Gerät.',
   newVersion: 'Neue Version geladen.',
   // Schnelleingabe
+  trashHint: (d) => `Gelöschtes der letzten ${d} Tage. Älteres steht hier nicht mehr.`,
+  trashEmpty: (d) => `In den letzten ${d} Tagen wurde nichts gelöscht.`,
+  restored: 'wiederhergestellt',
   alreadyOnList: (n) => (n === 1 ? 'steht schon drauf' : `${n} sachen stehen schon drauf`),
   quickShopping: (n) => (n === 1 ? 'Steht auf der Einkaufsliste.' : `${n} Sachen auf der Einkaufsliste.`),
   quickTask: (day) => (day ? `Aufgabe für ${day} eingetragen.` : 'Aufgabe eingetragen.'),

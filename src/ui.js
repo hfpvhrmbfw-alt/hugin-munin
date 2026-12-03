@@ -4,7 +4,7 @@ import { SHOPPING_CATEGORIES, REPEATS, MODULES, STORAGE_MODES, MEAL_SLOTS, CHORE
 import {
   groupShopping, sortTasks, itemsOf, overview, agenda, addDays, alive, tabLayout, addressFields, choreState, balances,
   settleUp, monthTotal, upcomingBirthdays, nextBirthday, mealWeek, pinnedNotes, visibleGifts, progress, weekStart,
-  shoppingHistory, search, closestNames, monthGrid,
+  shoppingHistory, search, closestNames, trash, TRASH_DAYS, monthGrid,
 } from './logic.js';
 import {
   APP_NAME, TABS, CATEGORY, REPEAT, REPEAT_EVERY, THEME, SYNC, MSG, MODULE, STORAGE, MEAL_SLOT, CHORE_UNIT, GIFT_STATUS, AREA, RAVEN,
@@ -908,11 +908,23 @@ function renderMore(state) {
     <div class="choices">${moduleChecks(state, false)}</div>`)}
   ${setting('push', 'erinnerungen', push, pushSection(state))}
   ${setting('theme', 'darstellung', THEME[state.settings.theme] || '', `<label class="field"><span class="cap">farbschema</span><select data-action="theme">${Object.entries(THEME).map(([k, v]) => `<option value="${k}" ${k === state.settings.theme ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>`)}
+  ${trashSetting(state)}
   ${setting('backup', 'sicherung', backup, `<p class="empty">Alle Einträge als Datei sichern oder aus einer Sicherung zurückholen.
       ${s ? esc(MSG.backupServer) : ''}</p>
     <div class="actions-row"><button class="btn" type="button" data-action="export">Sicherung speichern</button>
       <label class="btn">Sicherung laden<input type="file" accept="application/json,.json" data-action="import" hidden></label></div>`)}
   </section>`;
+}
+
+/** Papierkorb: Gelöschtes der letzten 30 Tage, einzeln wiederherstellen. */
+function trashSetting(state) {
+  const rows = trash(state.data, state.nowMs, state.session?.user.id || null);
+  const day = (ms) => { const d = new Date(ms); return dayLabel(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`, state.today); };
+  const body = rows.length
+    ? `<p class="empty">${esc(MSG.trashHint(TRASH_DAYS))}</p>${rows.map((r) => `<div class="item"><span class="t"><b>${esc(r.title)}</b><span>${esc(AREA[r.area] || '')}${sep}gelöscht ${esc(day(r.deletedAt))}</span></span>
+      <button class="btn small" type="button" data-action="restore" data-collection="${r.collection}" data-id="${r.id}">Wiederherstellen</button></div>`).join('')}`
+    : `<p class="empty">${esc(MSG.trashEmpty(TRASH_DAYS))}</p>`;
+  return setting('trash', 'papierkorb', rows.length ? `${rows.length} ${rows.length === 1 ? 'eintrag' : 'einträge'}` : 'leer', body);
 }
 
 /** Erinnerungen ein- und ausschalten, je Gerät. state.push: unsupported | no-server | off | on | denied */

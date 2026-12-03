@@ -1,7 +1,8 @@
 // Regeln nach Ideen aus Magpie (github.com/diet103/magpie): Einkauf ohne Doppelte, „meintest du“, Papierkorb, Zutaten.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { shoppingAdd, closestNames, editDistance, search } from '../src/logic.js';
+import { shoppingAdd, closestNames, editDistance, search, trash, mergeRemote } from '../src/logic.js';
+import { change, sanitizeItem } from '../src/model.js';
 
 const item = (id, title, extra = {}) => ({ id, list: 'L', title, done: false, deleted: false, changedAt: 1, sort: 1, ...extra });
 
@@ -67,4 +68,37 @@ test('Meintest du: höchstens drei, ähnlichste zuerst, jeder Name einmal', () =
   assert.equal(near.length, 3);
   assert.equal(near[0].title, 'Termin');
   assert.equal(new Set(near.map((h) => h.title)).size, 3);
+});
+
+const DAY = 86400000;
+const NOW = Date.UTC(2026, 11, 3, 12);
+
+test('Papierkorb: nur Gelöschtes der letzten 30 Tage, neueste zuerst, mit Bereich', () => {
+  const d = data({
+    lists: [{ id: 'L', kind: 'shopping', name: 'Wocheneinkauf', deleted: false, changedAt: 1 }],
+    items: [item('a', 'Milch', { deleted: true, changedAt: NOW - 2 * DAY }), item('b', 'Brot', { deleted: true, changedAt: NOW - 31 * DAY }), item('c', 'Käse')],
+    notes: [{ id: 'n', title: '', body: 'WLAN-Code\n1234', deleted: true, changedAt: NOW - DAY }],
+    calendars: [],
+  });
+  assert.deepEqual(trash(d, NOW, null).map((r) => [r.id, r.collection, r.area, r.title]), [['n', 'notes', 'notes', 'WLAN-Code'], ['a', 'items', 'shopping', 'Milch']]);
+});
+
+test('Papierkorb: genau 30 Tage zählt noch, fremde private Geschenkideen nicht', () => {
+  const d = data({
+    items: [item('a', 'Milch', { deleted: true, changedAt: NOW - 30 * DAY })],
+    gifts: [{ id: 'g1', title: 'Buch', private: true, owner: 'u2', deleted: true, changedAt: NOW }, { id: 'g2', title: 'Schal', private: true, owner: 'u1', deleted: true, changedAt: NOW }],
+  });
+  assert.deepEqual(trash(d, NOW, 'u1').map((r) => r.id), ['g2', 'a']);
+});
+
+test('Papierkorb: Wiederherstellen ist eine neue Änderung und setzt sich beim Abgleich durch', () => {
+  const gone = sanitizeItem({ ...item('aaaaaaaaaaaaaaa', 'Milch'), list: 'lllllllllllllll', household: 'hhhhhhhhhhhhhhh', deleted: true, changedAt: NOW - DAY, changedBy: 'uuuuuuuuuuuuuu2' });
+  assert.ok(gone);
+  const back = change('items', gone, { deleted: false }, NOW, 'uuuuuuuuuuuuuu1');
+  assert.equal(back.deleted, false);
+  assert.ok(back.changedAt > gone.changedAt);
+  // Das andere Gerät hat noch den gelöschten Stand: der neuere (wiederhergestellte) gewinnt.
+  const { put } = mergeRemote([gone], [back], new Set());
+  assert.equal(put[0].deleted, false);
+  assert.equal(trash(data({ items: [back] }), NOW, null).length, 0);
 });

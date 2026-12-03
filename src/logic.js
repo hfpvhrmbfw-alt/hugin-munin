@@ -640,6 +640,40 @@ export function closestNames(data, query, max = 3) {
     .slice(0, max).map((s) => s.hit);
 }
 
+// ---- Papierkorb ---------------------------------------------------------------------
+
+/** So lange steht Gelöschtes im Papierkorb. */
+export const TRASH_DAYS = 30;
+
+const trashTitle = {
+  items: (r) => r.title, lists: (r) => r.name, events: (r) => r.title, notes: (r) => r.title || r.body.split('\n')[0],
+  expenses: (r) => r.title, meals: (r) => r.title, chores: (r) => r.title, contacts: (r) => r.name, gifts: (r) => r.title,
+  calendars: (r) => r.title || r.url,
+};
+
+/**
+ * Papierkorb (Idee aus Magpie): als gelöscht markierte Einträge der letzten TRASH_DAYS Tage, neueste zuerst.
+ * Fremde private Geschenkideen bleiben verborgen.
+ * @param {Record<string, object[]>} data alle Sammlungen
+ * @param {number} now Zeitpunkt in ms
+ * @param {string|null} userId angemeldete Person
+ * @returns {{collection:string, id:string, title:string, area:string, deletedAt:number}[]}
+ */
+export function trash(data, now, userId) {
+  const since = now - TRASH_DAYS * DAY_MS;
+  const kind = new Map((data.lists || []).map((l) => [l.id, l.kind]));
+  const area = (c, r) => (c === 'items' ? kind.get(r.list) || 'tasks' : c === 'lists' ? r.kind : c === 'events' || c === 'calendars' ? 'calendar' : c);
+  const out = [];
+  for (const [c, title] of Object.entries(trashTitle)) {
+    for (const r of data[c] || []) {
+      if (!r.deleted || r.changedAt < since) continue;
+      if (c === 'gifts' && r.private && r.owner && r.owner !== userId) continue;
+      out.push({ collection: c, id: r.id, title: title(r) || '–', area: area(c, r), deletedAt: r.changedAt });
+    }
+  }
+  return out.sort((a, b) => b.deletedAt - a.deletedAt || (a.id < b.id ? -1 : 1));
+}
+
 // ---- Fremde Kalender (ICS) ---------------------------------------------------------------
 
 const ICS_DAYS = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'];

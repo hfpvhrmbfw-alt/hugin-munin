@@ -59,6 +59,7 @@ let lastTab = '';
 function render(focusSelector) {
   state.today = localToday();
   state.now = fmtTime.format(new Date());
+  state.nowMs = now();
   updateHints();
   const active = document.activeElement;
   const form = active && active.name ? active.closest('form') : null;
@@ -542,6 +543,13 @@ const actions = {
     if (el.dataset.collection === 'lists') await ensureLists();
     if (el.dataset.collection === 'calendars') refreshFeeds();
     render();
+  },
+  restore: async (el) => {
+    const { collection, id } = el.dataset;
+    await update(collection, id, { deleted: false });
+    if (collection === 'lists') await ensureLists();
+    if (collection === 'calendars') refreshFeeds();
+    haptic(); flash(MSG.restored);
   },
   unpin: async (el) => { await changeWithUndo('notes', [el.dataset.id], on(state, 'notes') ? { pinned: false } : { deleted: true }, MSG.undoUnpinned); render(); },
   'chore-done': async (el) => {
