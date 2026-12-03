@@ -5,7 +5,7 @@ import {
 } from './model.js';
 import {
   splitQuickAdd, itemsOf, serverAddress, fromTemplate, parseAmount, parseDayMonth,
-  shoppingHistory, parseIcs, icsName, addDays, alive, guessCategory, parseQuickWhen, dayNumber,
+  shoppingHistory, shoppingAdd, parseIcs, icsName, addDays, alive, guessCategory, parseQuickWhen, dayNumber,
 } from './logic.js';
 import * as storage from './storage.js';
 import { createClient, markDirty, syncOnce, subscribe } from './sync.js';
@@ -600,15 +600,30 @@ const actions = {
   },
 };
 
-/** Einkauf eintragen. Bereich: von Hand gewählt, sonst wie beim letzten Mal, sonst aus dem Namen geraten. */
-async function addShopping(text, chosen) {
+/**
+ * Einkauf eintragen, ohne Doppelte (shoppingAdd): Offenes bleibt, Abgehaktes kommt zurück.
+ * Bereich: von Hand gewählt, sonst wie beim letzten Mal, sonst aus dem Namen geraten.
+ * Liefert die Zählung und die Änderungen für „rückgängig“.
+ */
+async function addShopping(text, chosen, listId = state.shopListId) {
   const known = shoppingHistory(state.data.items, new Set(state.data.lists.filter((l) => l.kind === 'shopping').map((l) => l.id))).category;
-  const parts = splitQuickAdd(text);
-  for (const p of parts) {
+  const r = { added: 0, revived: 0, already: 0, changes: [] };
+  for (const p of splitQuickAdd(text)) {
+    const hit = shoppingAdd(state.data.items, listId, p.title);
+    if (hit.action === 'open') { r.already++; continue; }
+    if (hit.action === 'revive') {
+      const old = state.data.items.find((i) => i.id === hit.id);
+      r.changes.push({ collection: 'items', id: hit.id, fields: { done: true, sort: old.sort, quantity: old.quantity } });
+      await update('items', hit.id, { done: false, sort: now(), ...(p.quantity ? { quantity: p.quantity } : {}) });
+      r.revived++; continue;
+    }
     const category = chosen || known.get(p.title.toLowerCase()) || guessCategory(p.title) || 'other';
-    await save('items', newItem(ctx(), state.shopListId, p.title, { quantity: p.quantity, category }));
+    const item = newItem(ctx(), listId, p.title, { quantity: p.quantity, category });
+    await save('items', item);
+    r.changes.push({ collection: 'items', id: item.id, fields: { deleted: true } });
+    r.added++;
   }
-  return parts.length;
+  return r;
 }
 
 const quickEventFields = (q, date) => ({
@@ -618,7 +633,8 @@ const quickEventFields = (q, date) => ({
 
 const forms = {
   'add-shopping': async (f) => {
-    await addShopping(f.text.value, f.category.value);
+    const r = await addShopping(f.text.value, f.category.value);
+    if (r.already && !r.added && !r.revived) flash(MSG.alreadyOnList(r.already));
     render('form[data-form="add-shopping"] [name="text"]');
   },
   /** Schnelleingabe auf „heute“: Aufgabe, Einkauf oder Termin, Tag und Uhrzeit stehen im Text. */
@@ -627,8 +643,8 @@ const forms = {
     if (!text) return;
     state.quickKind = kind;
     if (kind === 'shopping') {
-      const n = await addShopping(text, '');
-      flash(MSG.quickShopping(n)); render('form[data-form="quick-add"] [name="text"]');
+      const r = await addShopping(text, '');
+      flash(r.added || r.revived ? MSG.quickShopping(r.added + r.revived) : MSG.alreadyOnList(r.already)); render('form[data-form="quick-add"] [name="text"]');
       return;
     }
     const q = parseQuickWhen(text, state.today);

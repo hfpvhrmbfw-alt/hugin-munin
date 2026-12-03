@@ -140,6 +140,26 @@ export function splitQuickAdd(text) {
   });
 }
 
+/** Name zum Vergleichen: Groß/Klein und Leerzeichen zählen nicht. */
+const sameName = (s) => String(s ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+
+/**
+ * Was beim Hinzufügen zum Einkauf passiert (Idee aus Magpie, Checklisten): steht der Name offen auf der Liste,
+ * nichts; ist er abgehakt, kommt er zurück; sonst neu. Gelöschte Einträge zählen nicht.
+ * @param {object[]} items alle Einträge
+ * @param {string} listId Einkaufsliste
+ * @param {string} title eingegebener Name
+ * @returns {{action:'open'|'revive'|'new', id:string|null}}
+ */
+export function shoppingAdd(items, listId, title) {
+  const key = sameName(title);
+  const same = itemsOf(items, listId).filter((i) => sameName(i.title) === key);
+  const open = same.find((i) => !i.done);
+  if (open) return { action: 'open', id: open.id };
+  const done = same.sort((a, b) => b.changedAt - a.changedAt)[0];
+  return done ? { action: 'revive', id: done.id } : { action: 'new', id: null };
+}
+
 /** Wörter, an denen man den Bereich im Laden erkennt. Ohne Umlaute (siehe fold); zusammengesetzte Wörter zählen über ihr Ende. */
 const CATEGORY_WORDS = {
   produce: 'obst gemuse apfel apfeln banane bananen birne birnen orange orangen mandarine mandarinen zitrone zitronen limette limetten traube trauben beere beeren erdbeeren himbeeren heidelbeeren kiwi mango ananas melone avocado avocados tomate tomaten gurke gurken salat paprika zwiebel zwiebeln knoblauch kartoffel kartoffeln mohre mohren karotte karotten zucchini aubergine brokkoli blumenkohl kohl lauch porree spinat pilze champignons ingwer petersilie basilikum schnittlauch kraut kurbis radieschen sellerie fenchel spargel rucola',

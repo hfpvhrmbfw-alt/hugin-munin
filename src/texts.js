@@ -121,6 +121,7 @@ export const MSG = {
   backupDue: 'Letzte Sicherung vor über einem Monat. Alles liegt nur auf diesem Gerät.',
   newVersion: 'Neue Version geladen.',
   // Schnelleingabe
+  alreadyOnList: (n) => (n === 1 ? 'steht schon drauf' : `${n} sachen stehen schon drauf`),
   quickShopping: (n) => (n === 1 ? 'Steht auf der Einkaufsliste.' : `${n} Sachen auf der Einkaufsliste.`),
   quickTask: (day) => (day ? `Aufgabe für ${day} eingetragen.` : 'Aufgabe eingetragen.'),
   quickEvent: (day, time) => `Termin ${day}${time ? ` um ${time}` : ''} eingetragen.`,
