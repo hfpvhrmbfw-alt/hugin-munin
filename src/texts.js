@@ -24,17 +24,13 @@ export const AREA = {
 /** Module in den Einstellungen: Name und ein Satz, was es kann. */
 export const MODULE = {
   shopping: ['einkauf', 'Einkaufslisten, nach Bereich im Laden sortiert.'],
-  tasks: ['aufgaben', 'Aufgabenlisten mit Fälligkeit, „wichtig“ und Zuständigkeit.'],
+  tasks: ['aufgaben', 'Aufgabenlisten mit Fälligkeit und Zuständigkeit, auch als Projekt mit Fortschritt.'],
   calendar: ['kalender', 'Gemeinsame Termine, auch wiederkehrend, dazu fremde Kalender wie Schulferien.'],
   meals: ['essensplan', 'Was es in dieser Woche zu essen gibt.'],
   chores: ['haushaltsplan', 'Wiederkehrende Hausarbeit, ihr seid abwechselnd dran.'],
   expenses: ['ausgaben', 'Gemeinsame Ausgaben und wer wem wie viel schuldet.'],
-  projects: ['projekte', 'Größere Vorhaben mit Schritten und Fortschritt.'],
-  notes: ['notizen', 'Gemeinsame Notizen, z. B. WLAN, Maße, Ideen.'],
-  board: ['pinnwand', 'Kurze Nachrichten oben auf „Heute“.'],
-  contacts: ['kontakte & geburtstage', 'Adressen, Nummern, Geburtstage mit Erinnerung auf „Heute“.'],
-  gifts: ['geschenkideen', 'Ideen sammeln, auf Wunsch nur für dich sichtbar.'],
-  templates: ['listen-vorlagen', 'Wiederkehrende Listen wie Wocheneinkauf oder Packliste.'],
+  notes: ['notizen', 'Gemeinsame Notizen, z. B. WLAN, Maße. Angeheftete stehen oben auf „heute“.'],
+  contacts: ['kontakte', 'Geburtstage mit Erinnerung auf „heute“ und Geschenkideen, auf Wunsch nur für dich.'],
 };
 
 /** Speicherorte: Name und Hinweis. */
@@ -126,7 +122,6 @@ export const MSG = {
   quickEvent: (day, time) => `Termin ${day}${time ? ` um ${time}` : ''} eingetragen.`,
   quickNoTitle: 'Was soll eingetragen werden? Z. B. „Elternabend morgen 19 Uhr“.',
   needsPartner: 'Lohnt sich erst zu zweit, also mit eigenem Server.',
-  syncLocalLong: 'Alles liegt nur auf diesem Gerät. Tippen für Speicherort und Teilen.',
   emptyList: 'Noch nichts auf der Liste.',
   allDone: 'Alles erledigt. Zeit für eine Pause.',
   noEvents: 'Keine Termine in den nächsten vier Wochen.',
@@ -143,6 +138,9 @@ export const MSG = {
   feedsLocal: 'Ohne eigenen Server lassen sich viele Kalender nicht laden, weil der Browser fremde Seiten nicht abrufen darf.',
   nothingLater: 'In den nächsten drei Monaten steht noch nichts an.',
   toMonth: 'ganzer kalender als monat',
+  toWeek: 'ganze woche im kalender',
+  templatesHint: 'Vorlagen speicherst und fügst du im Menü unter dem Listennamen ein. Hier kannst du sie löschen.',
+  templateSaved: (n) => `Vorlage mit ${n} ${n === 1 ? 'eintrag' : 'einträgen'} gespeichert.`,
   feedError: 'nicht erreichbar',
   feedErrors: {
     local: 'Ohne eigenen Server lädt der Browser Apple- und die meisten anderen Kalender nicht (fremde Seiten sind gesperrt). Dafür braucht es den Mac mini als Speicherort.',

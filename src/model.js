@@ -12,12 +12,13 @@ export const LIST_KINDS = ['shopping', 'tasks', 'project', 'template'];
 
 /**
  * Module, die in den Einstellungen an- und ausgeschaltet werden. Reihenfolge = Reihenfolge der Tabs.
- * "Heute" und "Mehr" gibt es immer. board (Pinnwand) hat keinen eigenen Tab, sondern steht auf "Heute".
+ * "Heute" und "Mehr" gibt es immer. Projekte stehen bei den Aufgaben, die Pinnwand bei den Notizen,
+ * Geschenkideen bei den Kontakten, Vorlagen im Listenmenü.
  */
-export const MODULES = [
-  'shopping', 'tasks', 'calendar', 'meals', 'chores', 'expenses', 'projects', 'notes', 'board', 'contacts', 'gifts', 'templates',
-];
-export const TAB_MODULES = MODULES.filter((m) => m !== 'board');
+export const MODULES = ['shopping', 'tasks', 'calendar', 'meals', 'chores', 'expenses', 'notes', 'contacts'];
+export const TAB_MODULES = MODULES;
+/** Frühere Module (bis Version 3) und wo sie jetzt stehen. */
+const MERGED_MODULES = { projects: 'tasks', board: 'notes', gifts: 'contacts' };
 const DEFAULT_MODULES = ['shopping', 'tasks', 'calendar'];
 
 /**
@@ -287,7 +288,8 @@ export function sanitizeSettings(raw) {
   // Ohne (oder mit altem) Speicherort aus der Adresse ableiten. Frühere Wege wie wireguard oder hosted gelten als „andere adresse“.
   const storage = STORAGE_MODES.includes(r.storage) ? r.storage
     : serverUrl ? (/\.ts\.net$/i.test(serverUrl) ? 'tailscale' : 'domain') : 'local';
-  const modules = Array.isArray(r.modules) ? MODULES.filter((m) => r.modules.includes(m)) : [...DEFAULT_MODULES];
+  const wanted = Array.isArray(r.modules) ? r.modules.map((m) => MERGED_MODULES[m] || m) : DEFAULT_MODULES;
+  const modules = MODULES.filter((m) => wanted.includes(m));
   return { theme: oneOf(r.theme, THEMES, DEFAULT_SETTINGS.theme), serverUrl, storage, modules };
 }
 

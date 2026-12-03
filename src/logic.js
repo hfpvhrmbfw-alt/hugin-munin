@@ -232,6 +232,19 @@ export function tabLayout(modules, slots = 3) {
   return { bar: ['today', ...tabs.slice(0, slots), 'more'], more: tabs.slice(slots) };
 }
 
+/** Stand des Abgleichs, der oben angezeigt wird: nur Probleme, alles andere bleibt ruhig. */
+export const syncProblem = (status) => ['offline', 'error', 'auth'].includes(status);
+
+/**
+ * Wohin die Schnelleingabe auf „heute“ einträgt: mit Uhrzeit ein Termin, sonst eine Aufgabe.
+ * Ist nur eins der beiden Module an, landet alles dort.
+ * @returns {'calendar'|'tasks'|''}
+ */
+export function quickTarget(q, hasTasks, hasCalendar) {
+  if (!hasTasks) return hasCalendar ? 'calendar' : '';
+  return hasCalendar && q.startTime ? 'calendar' : 'tasks';
+}
+
 // ---- Serveradresse -----------------------------------------------------------------
 
 const HOST_RE = /^(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/i;

@@ -15,12 +15,18 @@ const id = (n) => String(n).padStart(15, '0');
 
 test('Stammdaten der Module sind eindeutig', () => {
   for (const list of [MODULES, STORAGE_MODES, COLLECTIONS, MEAL_SLOTS, CHORE_UNITS, GIFT_STATUS]) assert.equal(new Set(list).size, list.length);
-  assert.ok(!TAB_MODULES.includes('board'));
+  assert.deepEqual(TAB_MODULES, MODULES);
+  assert.equal(MODULES.length, 8);
+});
+
+test('Einstellungen: frühere Module landen dort, wo sie jetzt stehen', () => {
+  assert.deepEqual(sanitizeSettings({ modules: ['shopping', 'projects', 'board', 'gifts', 'templates'] }).modules, ['shopping', 'tasks', 'notes', 'contacts']);
+  assert.deepEqual(sanitizeSettings({ modules: ['templates'] }).modules, []);
 });
 
 test('Tabs: Heute, drei Module, Mehr; der Rest steht unter Mehr', () => {
   assert.deepEqual(tabLayout(['shopping', 'tasks', 'calendar']), { bar: ['today', 'shopping', 'tasks', 'calendar', 'more'], more: [] });
-  assert.deepEqual(tabLayout(['notes', 'board', 'shopping', 'meals', 'gifts']), { bar: ['today', 'shopping', 'meals', 'notes', 'more'], more: ['gifts'] });
+  assert.deepEqual(tabLayout(['notes', 'shopping', 'meals', 'contacts']), { bar: ['today', 'shopping', 'meals', 'notes', 'more'], more: ['contacts'] });
   assert.deepEqual(tabLayout([]), { bar: ['today', 'more'], more: [] });
 });
 
