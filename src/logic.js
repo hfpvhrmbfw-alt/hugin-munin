@@ -160,6 +160,13 @@ export function shoppingAdd(items, listId, title) {
   return done ? { action: 'revive', id: done.id } : { action: 'new', id: null };
 }
 
+/**
+ * Zutaten aus der Notiz eines Essens: jede Zeile eine, Aufzählungszeichen und leere Zeilen weg.
+ * @param {string|null} note
+ * @returns {string[]}
+ */
+export const ingredientLines = (note) => String(note ?? '').split(/\r?\n/).map((l) => l.replace(/^\s*[-–•*·]\s*/, '').trim()).filter(Boolean);
+
 /** Wörter, an denen man den Bereich im Laden erkennt. Ohne Umlaute (siehe fold); zusammengesetzte Wörter zählen über ihr Ende. */
 const CATEGORY_WORDS = {
   produce: 'obst gemuse apfel apfeln banane bananen birne birnen orange orangen mandarine mandarinen zitrone zitronen limette limetten traube trauben beere beeren erdbeeren himbeeren heidelbeeren kiwi mango ananas melone avocado avocados tomate tomaten gurke gurken salat paprika zwiebel zwiebeln knoblauch kartoffel kartoffeln mohre mohren karotte karotten zucchini aubergine brokkoli blumenkohl kohl lauch porree spinat pilze champignons ingwer petersilie basilikum schnittlauch kraut kurbis radieschen sellerie fenchel spargel rucola',

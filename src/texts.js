@@ -126,6 +126,7 @@ export const MSG = {
   trashEmpty: (d) => `In den letzten ${d} Tagen wurde nichts gelöscht.`,
   restored: 'wiederhergestellt',
   pending: 'noch nicht gesendet',
+  mealToShop: (n, already) => `${n === 1 ? '1 sache' : `${n} sachen`} auf der einkaufsliste${already ? `, ${already} stand${already === 1 ? '' : 'en'} schon drauf` : ''}`,
   alreadyOnList: (n) => (n === 1 ? 'steht schon drauf' : `${n} sachen stehen schon drauf`),
   quickShopping: (n) => (n === 1 ? 'Steht auf der Einkaufsliste.' : `${n} Sachen auf der Einkaufsliste.`),
   quickTask: (day) => (day ? `Aufgabe für ${day} eingetragen.` : 'Aufgabe eingetragen.'),

@@ -4,7 +4,7 @@ import { SHOPPING_CATEGORIES, REPEATS, MODULES, STORAGE_MODES, MEAL_SLOTS, CHORE
 import {
   groupShopping, sortTasks, itemsOf, overview, agenda, addDays, alive, tabLayout, addressFields, choreState, balances,
   settleUp, monthTotal, upcomingBirthdays, nextBirthday, mealWeek, pinnedNotes, visibleGifts, progress, weekStart,
-  shoppingHistory, search, closestNames, trash, TRASH_DAYS, monthGrid,
+  shoppingHistory, ingredientLines, search, closestNames, trash, TRASH_DAYS, monthGrid,
 } from './logic.js';
 import {
   APP_NAME, TABS, CATEGORY, REPEAT, REPEAT_EVERY, THEME, SYNC, MSG, MODULE, STORAGE, MEAL_SLOT, CHORE_UNIT, GIFT_STATUS, AREA, RAVEN,
@@ -564,8 +564,9 @@ function renderMeals(state) {
   const week = mealWeek(state.data.meals, monday);
   const byId = new Map(state.data.meals.map((m) => [m.id, m]));
   const days = week.map((d) => `<div class="day">${dayHead(d.date, state.today)}
-    ${d.meals.map((id) => { const m = byId.get(id); return `<div class="item"><span class="t"><b>${esc(m.title)}</b>${m.note ? `<span>${esc(m.note)}</span>` : ''}</span>
-      <span class="tag">${esc(MEAL_SLOT[m.slot])}</span>${iconBtn('close', 'Entfernen', `data-action="delete" data-collection="meals" data-id="${m.id}"`)}</div>`; }).join('')
+    ${d.meals.map((id) => { const m = byId.get(id); const lines = on(state, 'shopping') ? ingredientLines(m.note) : []; const editing = state.editing === m.id; return `<div class="item"><button type="button" class="t open" data-action="edit" data-id="${m.id}" aria-expanded="${editing}" title="Ändern"><b>${esc(m.title)}</b>${m.note ? `<span>${esc(ingredientLines(m.note).join(', '))}</span>` : ''}</button>
+      <span class="tag">${esc(MEAL_SLOT[m.slot])}</span>${lines.length ? iconBtn('shopping', 'Auf die Einkaufsliste', `data-action="meal-shop" data-id="${m.id}" aria-expanded="${state.mealShop === m.id}"`) : ''}${iconBtn('close', 'Entfernen', `data-action="delete" data-collection="meals" data-id="${m.id}"`)}</div>
+      ${editing ? mealForm(m) : ''}${state.mealShop === m.id && lines.length ? mealShopForm(state, m, lines) : ''}`; }).join('')
       || `<p class="empty small">${esc(MSG.noMeals)}</p>`}</div>`).join('');
   const dayOpts = week.map((d) => `<option value="${d.date}" ${d.date === state.today ? 'selected' : ''}>${esc(dayLabel(d.date, state.today))}</option>`).join('');
   return `
@@ -579,6 +580,24 @@ function renderMeals(state) {
     <select name="slot" aria-label="Mahlzeit">${MEAL_SLOTS.map((m) => `<option value="${m}" ${m === 'dinner' ? 'selected' : ''}>${esc(MEAL_SLOT[m])}</option>`).join('')}</select>
     <button class="iconbtn" type="submit" aria-label="Dazu" title="Dazu">${icon('plus')}</button></form>
   <section class="section">${days}</section>`;
+}
+
+/** Essen ändern: Name und Zutaten, eine pro Zeile (daraus wird „auf die einkaufsliste“). */
+const mealForm = (m) => `<form class="editor taskedit" data-form="edit-meal" data-id="${m.id}">
+    <label class="field"><span class="cap">gericht</span><input name="title" value="${attr(m.title)}" required></label>
+    <label class="field"><span class="cap">zutaten oder notiz (eine pro zeile)</span><textarea name="note" rows="4" placeholder="500 g Hackfleisch&#10;Zwiebeln&#10;Spaghetti">${esc(m.note || '')}</textarea></label>
+    <div class="actions"><button class="btn primary" type="submit">Speichern</button>
+      <button class="btn" type="button" data-action="edit" data-id="${m.id}">Schließen</button></div></form>`;
+
+/** Zutaten eines Essens ankreuzen und auf eine Einkaufsliste setzen. Alle sind vorab angekreuzt. */
+function mealShopForm(state, m, lines) {
+  const lists = alive(state.data.lists).filter((l) => l.kind === 'shopping' && !l.archived).sort((a, b) => a.sort - b.sort);
+  return `<form class="editor" data-form="meal-shop" data-id="${m.id}">
+    <fieldset class="choices"><legend class="cap">auf die einkaufsliste</legend>
+      ${lines.map((l) => `<label class="check inline"><input type="checkbox" name="line" value="${attr(l)}" checked><span class="t"><b>${esc(l)}</b></span></label>`).join('')}</fieldset>
+    ${lists.length > 1 ? `<label class="field"><span class="cap">liste</span><select name="list">${lists.map((l) => `<option value="${l.id}" ${l.id === state.shopListId ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>` : `<input type="hidden" name="list" value="${attr(lists[0]?.id || state.shopListId)}">`}
+    <div class="actions"><button class="btn primary" type="submit">Auf die Liste</button>
+      <button class="btn" type="button" data-action="meal-shop" data-id="${m.id}">Abbrechen</button></div></form>`;
 }
 
 // ---- Haushaltsplan ------------------------------------------------------------

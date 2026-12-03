@@ -184,7 +184,12 @@ async function changeWithUndo(collection, ids, fields, text) {
     changes.push({ collection, id, fields: Object.fromEntries(Object.keys(fields).map((k) => [k, rec[k]])) });
     await update(collection, id, fields);
   }
-  if (!text || !changes.length) return;
+  if (text) offerUndo(text, changes);
+}
+
+/** „rückgängig“ für 7 Sekunden anbieten; changes setzen beim Antippen die alten Felder wieder. */
+function offerUndo(text, changes) {
+  if (!changes.length) return;
   state.undo = { text, changes };
   clearTimeout(undoTimer);
   undoTimer = setTimeout(() => { state.undo = null; render(); }, 7000);
@@ -494,6 +499,7 @@ const actions = {
     if (navigator.share) { try { await navigator.share({ title: list.name, text }); } catch { /* abgebrochen */ } return; }
     try { await navigator.clipboard.writeText(text); flash(MSG.listCopied); } catch { /* Kopieren nicht erlaubt */ }
   },
+  'meal-shop': (el) => { state.mealShop = state.mealShop === el.dataset.id ? '' : el.dataset.id; render(); },
   'contact-open': (el) => { state.contactOpen = state.contactOpen === el.dataset.id ? '' : el.dataset.id; render(); },
   copy: async (el) => { try { await navigator.clipboard.writeText(el.dataset.text); haptic(); flash(MSG.copiedValue); } catch { /* Kopieren nicht erlaubt */ } },
   'search-for': (el) => { state.query = el.dataset.text; render('[data-live="search"]'); },
@@ -669,6 +675,15 @@ const quickEventFields = (q, date) => ({
 });
 
 const forms = {
+  /** Zutaten eines Essens auf die Einkaufsliste, ohne Doppelte, mit einem „rückgängig“ für alles. */
+  'meal-shop': async (f) => {
+    const lines = [...f.querySelectorAll('[name="line"]:checked')].map((x) => x.value);
+    state.mealShop = '';
+    if (!lines.length) { render(); return; }
+    const r = await addShopping(lines.join('\n'), '', f.list.value);
+    offerUndo(MSG.mealToShop(r.added + r.revived, r.already), r.changes);
+    if (!r.changes.length) flash(MSG.alreadyOnList(r.already)); else render();
+  },
   'add-shopping': async (f) => {
     const r = await addShopping(f.text.value, f.category.value);
     if (r.already && !r.added && !r.revived) flash(MSG.alreadyOnList(r.already));
@@ -709,6 +724,7 @@ const forms = {
     f.reset();
     saved(ev.id);
   },
+  'edit-meal': async (f) => { await update('meals', f.dataset.id, { title: f.title.value, note: f.note.value }); saved(f.dataset.id); },
   'edit-shop': async (f) => {
     await update('items', f.dataset.id, { title: f.title.value, quantity: f.quantity.value, category: f.category.value, note: f.note.value });
     state.editing = null; render();

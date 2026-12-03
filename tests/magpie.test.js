@@ -1,7 +1,7 @@
 // Regeln nach Ideen aus Magpie (github.com/diet103/magpie): Einkauf ohne Doppelte, „meintest du“, Papierkorb, Zutaten.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { shoppingAdd, closestNames, editDistance, search, trash, mergeRemote, pendingIds } from '../src/logic.js';
+import { shoppingAdd, closestNames, editDistance, search, trash, mergeRemote, pendingIds, ingredientLines, splitQuickAdd } from '../src/logic.js';
 import { change, sanitizeItem } from '../src/model.js';
 
 const item = (id, title, extra = {}) => ({ id, list: 'L', title, done: false, deleted: false, changedAt: 1, sort: 1, ...extra });
@@ -109,4 +109,21 @@ test('Noch nicht gesendet: IDs aus dem Ausgang', () => {
   assert.deepEqual([...pendingIds({ 'items/abc': 5, 'events/xyz': 7 })], ['abc', 'xyz']);
   assert.equal(pendingIds(null).size, 0);
   assert.equal(pendingIds({}).size, 0);
+});
+
+test('Zutaten: jede Zeile eine, Aufzählungszeichen und leere Zeilen weg', () => {
+  assert.deepEqual(ingredientLines('- 500 g Hackfleisch\n\n• Zwiebeln  \r\n* Tomaten\n   \nSpaghetti'), ['500 g Hackfleisch', 'Zwiebeln', 'Tomaten', 'Spaghetti']);
+  assert.deepEqual(ingredientLines(''), []);
+  assert.deepEqual(ingredientLines(null), []);
+});
+
+test('Zutaten auf die Liste: nichts doppelt, Abgehaktes kommt zurück, Menge wird erkannt', () => {
+  const items = [item('a', 'Zwiebeln'), item('b', 'Spaghetti', { done: true })];
+  const plan = splitQuickAdd(ingredientLines('500 g Hackfleisch\nzwiebeln\nSpaghetti\nHackfleisch').join('\n')).map((p) => {
+    const hit = shoppingAdd(items, 'L', p.title);
+    if (hit.action === 'new') items.push(item(`n${items.length}`, p.title, { quantity: p.quantity }));
+    if (hit.action === 'revive') items.find((i) => i.id === hit.id).done = false;
+    return [p.title, p.quantity, hit.action];
+  });
+  assert.deepEqual(plan, [['Hackfleisch', '500 g', 'new'], ['zwiebeln', null, 'open'], ['Spaghetti', null, 'revive'], ['Hackfleisch', null, 'open']]);
 });
