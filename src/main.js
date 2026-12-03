@@ -5,7 +5,7 @@ import {
 } from './model.js';
 import {
   splitQuickAdd, itemsOf, serverAddress, fromTemplate, parseAmount, parseDayMonth,
-  shoppingHistory, parseIcs, icsName, addDays, alive, guessCategory, parseQuickWhen, dayNumber,
+  shoppingHistory, shoppingAdd, pendingIds, parseIcs, icsName, addDays, alive, guessCategory, parseQuickWhen, dayNumber, quickTarget, syncProblem,
 } from './logic.js';
 import * as storage from './storage.js';
 import { createClient, markDirty, syncOnce, subscribe } from './sync.js';
@@ -32,7 +32,6 @@ const state = {
   editing: null, calOffset: 0, calView: 'list', calDay: '', mealOffset: 0, flash: '',
   undo: null, // { text, changes:[{collection, id, fields}] } für „rückgängig“
   query: '', prevTab: 'today',
-  quickKind: '', // zuletzt gewählte Art in der Schnelleingabe auf „heute“
   closeForms: false, fresh: '', // nach dem Speichern: Formulare zu, neuen Eintrag zeigen
   feeds: {}, // fremde Kalender: { [calendarId]: { url, at, events, error } }
   feedLink: '', // Kalender-Abo: geheimer Schlüssel, '' = aus, null = Server kennt es nicht
@@ -41,6 +40,7 @@ const state = {
   installHint: '', // 'ios' | 'prompt' | '' : Hinweis „auf den Home-Bildschirm“
   backupDue: false, // nur auf diesem Gerät und lange nicht gesichert
   sync: { status: 'local', at: 0, message: '' },
+  pending: new Set(), // IDs, die noch nicht beim Server sind (Ausgang)
   today: localToday(),
   setup: false, // Einrichtung beim ersten Start
   setupMode: 'local', // gewählter Speicherort im Formular
@@ -59,6 +59,7 @@ let lastTab = '';
 function render(focusSelector) {
   state.today = localToday();
   state.now = fmtTime.format(new Date());
+  state.nowMs = now();
   updateHints();
   const active = document.activeElement;
   const form = active && active.name ? active.closest('form') : null;
@@ -73,6 +74,7 @@ function render(focusSelector) {
   lastTab = state.tab;
   root.innerHTML = renderShell(state);
   for (const d of root.querySelectorAll('details:not([open])')) if (opened.has(key(d))) d.open = true;
+  markPending();
   if (state.fresh) { showFresh(state.fresh); state.fresh = ''; return; }
   const el = keep ? root.querySelector(keep) : null;
   if (!el) return;
@@ -80,6 +82,26 @@ function render(focusSelector) {
   if (!typed) return;
   if (el.value !== typed.value) el.value = typed.value;
   try { el.setSelectionRange(typed.start, typed.start); } catch { /* kein Textfeld */ }
+}
+
+/** Zeilen von Einträgen, die noch nicht beim Server sind, bekommen einen ruhigen Punkt (Idee aus Magpie). */
+function markPending() {
+  for (const id of state.pending) {
+    for (const el of root.querySelectorAll(`[data-id="${id}"]`)) {
+      const row = el.closest('.item') || el;
+      if (row.classList.contains('pending')) continue;
+      row.classList.add('pending');
+      row.insertAdjacentHTML('beforeend', `<span class="pending-dot" title="${MSG.pending}"><span class="sr">${MSG.pending}</span></span>`);
+    }
+  }
+}
+
+/** Ausgang neu lesen; true, wenn sich die Markierungen ändern. */
+async function loadPending() {
+  const next = state.session?.household ? pendingIds(await store.getMeta('outbox')) : new Set();
+  const changed = next.size !== state.pending.size || [...next].some((id) => !state.pending.has(id));
+  state.pending = next;
+  return changed;
 }
 
 /** Gerade gespeicherten Eintrag in den Blick holen und kurz hervorheben. */
@@ -124,9 +146,15 @@ function flash(text) { state.flash = text; render(); setTimeout(() => { if (stat
 const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
 const calm = () => !matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/** Beim Abhaken hüpft rechts in der Zeile kurz ein kleiner Rabe und fliegt dann davon. */
+/** Ist das der letzte offene Eintrag seiner Liste? Dann gibt es den Raben als kleine Belohnung. */
+const lastOpen = (id) => {
+  const item = state.data.items.find((i) => i.id === id);
+  return !!item && !itemsOf(state.data.items, item.list).some((i) => !i.done && i.id !== id);
+};
+
+/** Beim Abhaken der letzten Aufgabe hüpft rechts in der Zeile kurz ein kleiner Rabe und fliegt dann davon. */
 function hop(row) {
-  if (!row) return;
+  if (!row || !lastOpen(row.dataset.id)) return;
   const r = row.getBoundingClientRect();
   const box = document.createElement('div');
   box.innerHTML = HOPPER_SVG;
@@ -161,7 +189,12 @@ async function changeWithUndo(collection, ids, fields, text) {
     changes.push({ collection, id, fields: Object.fromEntries(Object.keys(fields).map((k) => [k, rec[k]])) });
     await update(collection, id, fields);
   }
-  if (!text || !changes.length) return;
+  if (text) offerUndo(text, changes);
+}
+
+/** „rückgängig“ für 7 Sekunden anbieten; changes setzen beim Antippen die alten Felder wieder. */
+function offerUndo(text, changes) {
+  if (!changes.length) return;
   state.undo = { text, changes };
   clearTimeout(undoTimer);
   undoTimer = setTimeout(() => { state.undo = null; render(); }, 7000);
@@ -180,7 +213,7 @@ async function save(collection, record) {
   const arr = state.data[collection];
   const i = arr.findIndex((r) => r.id === record.id);
   if (i >= 0) arr[i] = record; else arr.push(record);
-  if (state.session?.household) { await markDirty(store, collection, record); scheduleSync(600); }
+  if (state.session?.household) { await markDirty(store, collection, record); state.pending.add(record.id); scheduleSync(600); }
 }
 
 const update = (collection, id, fields) => {
@@ -194,7 +227,9 @@ async function ensureLists() {
   for (const kind of ['shopping', 'tasks', 'template']) {
     const lists = state.data.lists.filter((l) => l.kind === kind && !l.deleted && !l.archived).sort((a, b) => a.sort - b.sort);
     if (lists.length === 0 && kind !== 'template') { const l = newList(ctx(), kind, DEFAULT_LIST_NAME[kind]); await save('lists', l); lists.push(l); }
-    if (!lists.some((l) => l.id === state[LIST_KEY[kind]])) state[LIST_KEY[kind]] = lists[0]?.id || '';
+    // Bei den Aufgaben darf auch ein Projekt gewählt sein (auch ein abgeschlossenes).
+    const project = kind === 'tasks' && state.data.lists.some((l) => l.id === state.taskListId && l.kind === 'project' && !l.deleted);
+    if (!project && !lists.some((l) => l.id === state[LIST_KEY[kind]])) state[LIST_KEY[kind]] = lists[0]?.id || '';
   }
 }
 
@@ -211,8 +246,17 @@ async function applyTemplate(templateId, listId) {
   for (const it of add) {
     await save('items', newItem(ctx(), listId, it.title, target.kind === 'shopping' ? { quantity: it.quantity, category: it.category } : { note: it.note }));
   }
-  state.tab = target.kind; state[LIST_KEY[target.kind]] = listId;
   flash(MSG.templateApplied(add.length));
+}
+
+/** Offene Einträge einer Liste als neue Vorlage speichern. */
+async function saveTemplate(listId) {
+  const list = state.data.lists.find((l) => l.id === listId); if (!list) return;
+  const name = prompt('Name der Vorlage', list.name); if (!name) return;
+  const t = newList(ctx(), 'template', name); await save('lists', t);
+  const open = itemsOf(state.data.items, listId).filter((i) => !i.done);
+  for (const i of open) await save('items', newItem(ctx(), t.id, i.title, { quantity: i.quantity, category: i.category, note: i.note }));
+  flash(MSG.templateSaved(open.length));
 }
 
 /**
@@ -373,11 +417,12 @@ async function pushOff() {
 // ---- Abgleich ------------------------------------------------------------------
 
 function setSync(status, message = '') {
+  const before = syncProblem(state.sync.status) ? `${state.sync.status}:${state.sync.message}` : '';
   state.sync = { status, at: status === 'ok' ? now() : state.sync.at, message };
-  const el = root.querySelector('.sync');
-  if (!el) return;
-  el.dataset.status = state.session ? status : 'local';
-  el.textContent = !state.session ? SYNC.local : status === 'ok' ? `${SYNC.ok} ${fmtTime.format(new Date(state.sync.at))}` : (message || SYNC[status] || '');
+  // Oben steht nur etwas, wenn der Abgleich nicht klappt; „syncing“ ändert daran nichts.
+  if (status === 'syncing') return;
+  const after = syncProblem(status) ? `${status}:${message}` : '';
+  if (state.session && before !== after) render();
 }
 
 function scheduleSync(ms = 0) {
@@ -392,10 +437,14 @@ async function runSync() {
   setSync('syncing');
   try {
     const r = await syncOnce(client, store, state.session.household.id);
-    if (r.pulled) { await loadData(); await ensureLists(); render(); }
+    if (r.pulled) await loadData();
+    const marks = await loadPending();
+    if (r.pulled) await ensureLists();
+    if (r.pulled || marks) render();
     setSync('ok');
     refreshFeeds();
   } catch (err) {
+    if (await loadPending()) render();
     setSync(navigator.onLine === false ? 'offline' : 'error', errorText(err));
   } finally {
     syncing = false;
@@ -437,8 +486,7 @@ const actions = {
   tab: (el) => {
     if (el.dataset.tab === 'search' && state.tab === 'search') { actions.back({ dataset: { tab: state.prevTab } }); return; }
     if (el.dataset.tab === 'search') state.prevTab = state.tab;
-    // Ein Bereich aus der Leiste fängt wieder oben an (z. B. Projekte mit der Übersicht).
-    navigate({ tab: el.dataset.tab, ...(el.dataset.tab === 'projects' ? { projectId: '' } : {}) });
+    navigate({ tab: el.dataset.tab });
     if (el.dataset.tab === 'search') root.querySelector('[data-live="search"]')?.focus();
   },
   /** Zurück wie die Geste; ohne Verlauf (z. B. frisch geöffnet) zur übergeordneten Seite. */
@@ -467,10 +515,15 @@ const actions = {
     if (navigator.share) { try { await navigator.share({ title: list.name, text }); } catch { /* abgebrochen */ } return; }
     try { await navigator.clipboard.writeText(text); flash(MSG.listCopied); } catch { /* Kopieren nicht erlaubt */ }
   },
+  'meal-shop': (el) => { state.mealShop = state.mealShop === el.dataset.id ? '' : el.dataset.id; render(); },
+  'contact-open': (el) => { state.contactOpen = state.contactOpen === el.dataset.id ? '' : el.dataset.id; render(); },
+  copy: async (el) => { try { await navigator.clipboard.writeText(el.dataset.text); haptic(); flash(MSG.copiedValue); } catch { /* Kopieren nicht erlaubt */ } },
+  'search-for': (el) => { state.query = el.dataset.text; render('[data-live="search"]'); },
   'open-result': (el) => {
     const { area, id, list } = el.dataset;
     if (area === 'shopping' || area === 'tasks') { state[LIST_KEY[area]] = list; navigate({ tab: area }); state.editing = id; }
-    else if (area === 'project') { navigate({ tab: 'projects', projectId: list }); state.editing = id === list ? null : id; }
+    else if (area === 'project') { state.taskListId = list; navigate({ tab: 'tasks' }); state.editing = id === list ? null : id; }
+    else if (area === 'gifts') navigate({ tab: 'contacts' });
     else { navigate({ tab: area }); if (['calendar', 'notes', 'contacts', 'chores'].includes(area)) state.editing = id; }
     render();
     const target = root.querySelector(`[data-id="${id}"]`);
@@ -487,8 +540,13 @@ const actions = {
     try { await client.request('POST', '/api/hm/push-test'); flash(MSG.pushTestSent); } catch { alert(MSG.pushFailed); }
   },
   'pick-list': (el) => {
-    // Im Listenmenü stehen auch „umbenennen“ und „neue liste“.
+    // Im Listenmenü stehen auch „umbenennen“, „neue liste“, „neues projekt“ und die Vorlagen.
     const current = state[LIST_KEY[el.dataset.kind]];
+    const pick = el.value;
+    if (pick.startsWith('__') || pick.startsWith('tpl:')) el.value = current;
+    if (pick === '__project') { actions['new-list']({ dataset: { kind: 'project' } }); return; }
+    if (pick === '__save-template') { saveTemplate(current); return; }
+    if (pick.startsWith('tpl:')) { applyTemplate(pick.slice(4), current); return; }
     if (el.value === '__new') { el.value = current; actions['new-list'](el); return; }
     if (el.value === '__rename') { el.value = current; actions['rename-list']({ dataset: { id: current } }); return; }
     state[LIST_KEY[el.dataset.kind]] = el.value; render();
@@ -496,7 +554,7 @@ const actions = {
   'new-list': async (el) => {
     const name = prompt(el.dataset.kind === 'template' ? 'Name der Vorlage' : 'Name der neuen Liste', el.dataset.kind === 'template' && !state.templateId ? DEFAULT_LIST_NAME.template : ''); if (!name) return;
     const l = newList(ctx(), el.dataset.kind, name); await save('lists', l);
-    state[LIST_KEY[el.dataset.kind]] = l.id; render();
+    state[LIST_KEY[el.dataset.kind === 'project' ? 'tasks' : el.dataset.kind]] = l.id; render();
   },
   'rename-list': async (el) => {
     const l = state.data.lists.find((x) => x.id === el.dataset.id);
@@ -516,6 +574,7 @@ const actions = {
   'cal-move': (el) => { state.calOffset += Number(el.dataset.step); render(); },
   'cal-view': (el) => { state.calView = el.dataset.view; state.calOffset = 0; state.calDay = ''; store.setMeta('calView', state.calView); render(); },
   'cal-month': () => { state.calView = 'month'; state.calOffset = 0; state.calDay = ''; store.setMeta('calView', 'month'); navigate({ tab: 'calendar' }); },
+  'cal-week': () => { state.calView = 'list'; state.calOffset = 0; store.setMeta('calView', 'list'); navigate({ tab: 'calendar' }); },
   'cal-day': (el) => { state.calDay = el.dataset.date; state.editing = null; render(); },
   'meal-move': (el) => { state.mealOffset += Number(el.dataset.step); render(); },
   theme: async (el) => { await saveSettings({ theme: el.value }); applyTheme(); render(); },
@@ -542,6 +601,13 @@ const actions = {
     if (el.dataset.collection === 'calendars') refreshFeeds();
     render();
   },
+  restore: async (el) => {
+    const { collection, id } = el.dataset;
+    await update(collection, id, { deleted: false });
+    if (collection === 'lists') await ensureLists();
+    if (collection === 'calendars') refreshFeeds();
+    haptic(); flash(MSG.restored);
+  },
   unpin: async (el) => { await changeWithUndo('notes', [el.dataset.id], on(state, 'notes') ? { pinned: false } : { deleted: true }, MSG.undoUnpinned); render(); },
   'chore-done': async (el) => {
     await update('chores', el.dataset.id, el.checked ? { lastDone: state.today, doneBy: state.session?.user.id || null } : { lastDone: null, doneBy: null });
@@ -551,14 +617,11 @@ const actions = {
     await save('expenses', newRecord('expenses', ctx(), { kind: 'settle', title: 'Ausgleich', amount: Number(el.dataset.cents), date: state.today, paidBy: el.dataset.from, people: [el.dataset.to] }));
     render();
   },
-  'open-project': (el) => navigate({ projectId: el.dataset.id }),
   'archive-project': async (el) => {
     const p = state.data.lists.find((l) => l.id === el.dataset.id);
-    await update('lists', p.id, { archived: !p.archived }); navigate({ projectId: '' }, true);
+    await update('lists', p.id, { archived: !p.archived }); render();
   },
   'gift-status': (el) => update('gifts', el.dataset.id, { status: el.value }),
-  'apply-template': (el) => applyTemplate(el.value, el.dataset.list),
-  'apply-template-from': (el) => applyTemplate(el.dataset.template, el.value),
   'sync-now': () => scheduleSync(0),
   'open-storage': () => { state.openStorage = true; navigate({ tab: 'more' }); state.openStorage = false; },
   'dismiss-hint': async (el) => {
@@ -600,15 +663,30 @@ const actions = {
   },
 };
 
-/** Einkauf eintragen. Bereich: von Hand gewählt, sonst wie beim letzten Mal, sonst aus dem Namen geraten. */
-async function addShopping(text, chosen) {
+/**
+ * Einkauf eintragen, ohne Doppelte (shoppingAdd): Offenes bleibt, Abgehaktes kommt zurück.
+ * Bereich: von Hand gewählt, sonst wie beim letzten Mal, sonst aus dem Namen geraten.
+ * Liefert die Zählung und die Änderungen für „rückgängig“.
+ */
+async function addShopping(text, chosen, listId = state.shopListId) {
   const known = shoppingHistory(state.data.items, new Set(state.data.lists.filter((l) => l.kind === 'shopping').map((l) => l.id))).category;
-  const parts = splitQuickAdd(text);
-  for (const p of parts) {
+  const r = { added: 0, revived: 0, already: 0, changes: [] };
+  for (const p of splitQuickAdd(text)) {
+    const hit = shoppingAdd(state.data.items, listId, p.title);
+    if (hit.action === 'open') { r.already++; continue; }
+    if (hit.action === 'revive') {
+      const old = state.data.items.find((i) => i.id === hit.id);
+      r.changes.push({ collection: 'items', id: hit.id, fields: { done: true, sort: old.sort, quantity: old.quantity } });
+      await update('items', hit.id, { done: false, sort: now(), ...(p.quantity ? { quantity: p.quantity } : {}) });
+      r.revived++; continue;
+    }
     const category = chosen || known.get(p.title.toLowerCase()) || guessCategory(p.title) || 'other';
-    await save('items', newItem(ctx(), state.shopListId, p.title, { quantity: p.quantity, category }));
+    const item = newItem(ctx(), listId, p.title, { quantity: p.quantity, category });
+    await save('items', item);
+    r.changes.push({ collection: 'items', id: item.id, fields: { deleted: true } });
+    r.added++;
   }
-  return parts.length;
+  return r;
 }
 
 const quickEventFields = (q, date) => ({
@@ -617,22 +695,28 @@ const quickEventFields = (q, date) => ({
 });
 
 const forms = {
+  /** Zutaten eines Essens auf die Einkaufsliste, ohne Doppelte, mit einem „rückgängig“ für alles. */
+  'meal-shop': async (f) => {
+    const lines = [...f.querySelectorAll('[name="line"]:checked')].map((x) => x.value);
+    state.mealShop = '';
+    if (!lines.length) { render(); return; }
+    const r = await addShopping(lines.join('\n'), '', f.list.value);
+    offerUndo(MSG.mealToShop(r.added + r.revived, r.already), r.changes);
+    if (!r.changes.length) flash(MSG.alreadyOnList(r.already)); else render();
+  },
   'add-shopping': async (f) => {
-    await addShopping(f.text.value, f.category.value);
+    const r = await addShopping(f.text.value, f.category.value);
+    if (r.already && !r.added && !r.revived) flash(MSG.alreadyOnList(r.already));
     render('form[data-form="add-shopping"] [name="text"]');
   },
-  /** Schnelleingabe auf „heute“: Aufgabe, Einkauf oder Termin, Tag und Uhrzeit stehen im Text. */
+  /** Schnelleingabe auf „heute“: mit Uhrzeit ein Termin, sonst eine Aufgabe. Tag und Uhrzeit stehen im Text. */
   'quick-add': async (f) => {
-    const kind = f.kind?.value || 'tasks'; const text = f.text.value.trim();
+    const text = f.text.value.trim();
     if (!text) return;
-    state.quickKind = kind;
-    if (kind === 'shopping') {
-      const n = await addShopping(text, '');
-      flash(MSG.quickShopping(n)); render('form[data-form="quick-add"] [name="text"]');
-      return;
-    }
     const q = parseQuickWhen(text, state.today);
     if (!q.title) { alert(MSG.quickNoTitle); return; }
+    const kind = quickTarget(q, on(state, 'tasks'), on(state, 'calendar'));
+    if (!kind) return;
     if (kind === 'calendar') {
       const date = q.date || state.today;
       await save('events', newEvent(ctx(), quickEventFields(q, date)));
@@ -656,6 +740,7 @@ const forms = {
     f.reset();
     saved(ev.id);
   },
+  'edit-meal': async (f) => { await update('meals', f.dataset.id, { title: f.title.value, note: f.note.value }); saved(f.dataset.id); },
   'edit-shop': async (f) => {
     await update('items', f.dataset.id, { title: f.title.value, quantity: f.quantity.value, category: f.category.value, note: f.note.value });
     state.editing = null; render();
@@ -704,10 +789,6 @@ const forms = {
     navigate({ tab: state.session && !state.session.household ? 'more' : 'today' }, true);
   },
   login: async (f, submitter) => { if (await chooseStorage(f, submitter)) render(); },
-  'add-pin': async (f) => {
-    await save('notes', newRecord('notes', ctx(), { body: f.body.value, pinned: true }));
-    render('form[data-form="add-pin"] [name="body"]');
-  },
   'add-meal': async (f) => {
     await save('meals', newRecord('meals', ctx(), { date: f.date.value, slot: f.slot.value, title: f.title.value }));
     render('form[data-form="add-meal"] [name="title"]');
@@ -733,15 +814,6 @@ const forms = {
     });
     await save('expenses', e);
     saved(e.id);
-  },
-  'add-project': async (f) => {
-    const l = newList(ctx(), 'project', f.name.value); await save('lists', l);
-    navigate({ projectId: l.id });
-    root.querySelector('form[data-form="add-step"] [name="title"]')?.focus();
-  },
-  'add-step': async (f) => {
-    await save('items', newItem(ctx(), f.dataset.list, f.title.value, { dueDate: f.dueDate.value || null }));
-    render('form[data-form="add-step"] [name="title"]');
   },
   'save-note': async (f) => {
     const fields = { title: f.title.value, body: f.body.value, ...(f.pinned ? { pinned: f.pinned.checked } : {}) };
@@ -771,13 +843,6 @@ const forms = {
     });
     await save('gifts', g);
     saved(g.id);
-  },
-  'add-template-item': async (f) => {
-    const chosen = f.category.value;
-    for (const p of splitQuickAdd(f.text.value)) {
-      await save('items', newItem(ctx(), state.templateId, p.title, { quantity: p.quantity, category: chosen || guessCategory(p.title) || 'other' }));
-    }
-    render('form[data-form="add-template-item"] [name="text"]');
   },
   'create-household': async (f) => {
     const inviteCode = rid() + rid().slice(0, 9);
@@ -911,6 +976,7 @@ async function start() {
   state.session = (await store.getMeta('session')) || null;
   applyTheme();
   await loadData();
+  await loadPending();
   state.feeds = (await store.getMeta('feeds')) || {};
   state.calView = (await store.getMeta('calView')) === 'month' ? 'month' : 'list';
   state.lastExport = (await store.getMeta('lastExport')) || '';

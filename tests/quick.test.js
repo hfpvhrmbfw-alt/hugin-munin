@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseQuickWhen } from '../src/logic.js';
+import { parseQuickWhen, quickTarget, syncProblem } from '../src/logic.js';
 
 const T = '2026-10-23'; // Freitag
 const q = (s) => parseQuickWhen(s, T);
@@ -30,4 +30,20 @@ test('Schnelleingabe: Zahlen ohne Zeitbezug bleiben im Titel', () => {
   assert.equal(q('Kapitel 3-4 lesen').title, 'Kapitel 3-4 lesen');
   assert.equal(q('Termin um 25 Uhr').startTime, null);
   assert.equal(q('Montagsmaler spielen').date, null);
+});
+
+test('Schnelleingabe: mit Uhrzeit ein Termin, sonst eine Aufgabe', () => {
+  const t = (text) => quickTarget(parseQuickWhen(text, '2026-12-03'), true, true);
+  assert.equal(t('Zahnarzt morgen 9 Uhr'), 'calendar');
+  assert.equal(t('Müll übermorgen'), 'tasks');
+  assert.equal(t('Fenster putzen'), 'tasks');
+  // nur ein Modul an: alles landet dort
+  assert.equal(quickTarget(parseQuickWhen('Fenster putzen', '2026-12-03'), false, true), 'calendar');
+  assert.equal(quickTarget(parseQuickWhen('Kino 20 Uhr', '2026-12-03'), true, false), 'tasks');
+  assert.equal(quickTarget(parseQuickWhen('x', '2026-12-03'), false, false), '');
+});
+
+test('Kopfzeile zeigt den Abgleich nur bei Problemen', () => {
+  for (const s of ['offline', 'error', 'auth']) assert.ok(syncProblem(s));
+  for (const s of ['ok', 'syncing', 'local', '']) assert.ok(!syncProblem(s));
 });

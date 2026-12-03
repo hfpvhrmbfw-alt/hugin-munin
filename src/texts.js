@@ -18,23 +18,19 @@ export const TABS = {
 /** Bereiche in der Suche. */
 export const AREA = {
   shopping: 'einkauf', tasks: 'aufgaben', project: 'projekte', calendar: 'kalender', notes: 'notizen', contacts: 'kontakte',
-  gifts: 'geschenke', meals: 'essen', expenses: 'ausgaben', chores: 'haushalt',
+  gifts: 'geschenke', meals: 'essen', expenses: 'ausgaben', chores: 'haushalt', template: 'vorlagen',
 };
 
 /** Module in den Einstellungen: Name und ein Satz, was es kann. */
 export const MODULE = {
   shopping: ['einkauf', 'Einkaufslisten, nach Bereich im Laden sortiert.'],
-  tasks: ['aufgaben', 'Aufgabenlisten mit Fälligkeit, „wichtig“ und Zuständigkeit.'],
+  tasks: ['aufgaben', 'Aufgabenlisten mit Fälligkeit und Zuständigkeit, auch als Projekt mit Fortschritt.'],
   calendar: ['kalender', 'Gemeinsame Termine, auch wiederkehrend, dazu fremde Kalender wie Schulferien.'],
   meals: ['essensplan', 'Was es in dieser Woche zu essen gibt.'],
   chores: ['haushaltsplan', 'Wiederkehrende Hausarbeit, ihr seid abwechselnd dran.'],
   expenses: ['ausgaben', 'Gemeinsame Ausgaben und wer wem wie viel schuldet.'],
-  projects: ['projekte', 'Größere Vorhaben mit Schritten und Fortschritt.'],
-  notes: ['notizen', 'Gemeinsame Notizen, z. B. WLAN, Maße, Ideen.'],
-  board: ['pinnwand', 'Kurze Nachrichten oben auf „Heute“.'],
-  contacts: ['kontakte & geburtstage', 'Adressen, Nummern, Geburtstage mit Erinnerung auf „Heute“.'],
-  gifts: ['geschenkideen', 'Ideen sammeln, auf Wunsch nur für dich sichtbar.'],
-  templates: ['listen-vorlagen', 'Wiederkehrende Listen wie Wocheneinkauf oder Packliste.'],
+  notes: ['notizen', 'Gemeinsame Notizen, z. B. WLAN, Maße. Angeheftete stehen oben auf „heute“.'],
+  contacts: ['kontakte', 'Geburtstage mit Erinnerung auf „heute“ und Geschenkideen, auf Wunsch nur für dich.'],
 };
 
 /** Speicherorte: Name und Hinweis. */
@@ -109,6 +105,7 @@ export const MSG = {
   badBirthday: 'Geburtstag bitte als Tag und Monat, z. B. 24.12.',
   joinFailed: 'Kein Haushalt mit diesem Code gefunden.',
   copied: 'Code kopiert.',
+  copiedValue: 'kopiert',
   overdue: (n) => (n === 1 ? '1 Aufgabe überfällig' : `${n} Aufgaben überfällig`),
   shoppingOpen: (n) => (n === 0 ? 'Einkaufsliste leer' : n === 1 ? '1 Sache einzukaufen' : `${n} Sachen einzukaufen`),
   nothingToday: 'Heute steht nichts an.',
@@ -121,12 +118,17 @@ export const MSG = {
   backupDue: 'Letzte Sicherung vor über einem Monat. Alles liegt nur auf diesem Gerät.',
   newVersion: 'Neue Version geladen.',
   // Schnelleingabe
+  trashHint: (d) => `Gelöschtes der letzten ${d} Tage. Älteres steht hier nicht mehr.`,
+  trashEmpty: (d) => `In den letzten ${d} Tagen wurde nichts gelöscht.`,
+  restored: 'wiederhergestellt',
+  pending: 'noch nicht gesendet',
+  mealToShop: (n, already) => `${n === 1 ? '1 sache' : `${n} sachen`} auf der einkaufsliste${already ? `, ${already} stand${already === 1 ? '' : 'en'} schon drauf` : ''}`,
+  alreadyOnList: (n) => (n === 1 ? 'steht schon drauf' : `${n} sachen stehen schon drauf`),
   quickShopping: (n) => (n === 1 ? 'Steht auf der Einkaufsliste.' : `${n} Sachen auf der Einkaufsliste.`),
   quickTask: (day) => (day ? `Aufgabe für ${day} eingetragen.` : 'Aufgabe eingetragen.'),
   quickEvent: (day, time) => `Termin ${day}${time ? ` um ${time}` : ''} eingetragen.`,
   quickNoTitle: 'Was soll eingetragen werden? Z. B. „Elternabend morgen 19 Uhr“.',
   needsPartner: 'Lohnt sich erst zu zweit, also mit eigenem Server.',
-  syncLocalLong: 'Alles liegt nur auf diesem Gerät. Tippen für Speicherort und Teilen.',
   emptyList: 'Noch nichts auf der Liste.',
   allDone: 'Alles erledigt. Zeit für eine Pause.',
   noEvents: 'Keine Termine in den nächsten vier Wochen.',
@@ -143,6 +145,9 @@ export const MSG = {
   feedsLocal: 'Ohne eigenen Server lassen sich viele Kalender nicht laden, weil der Browser fremde Seiten nicht abrufen darf.',
   nothingLater: 'In den nächsten drei Monaten steht noch nichts an.',
   toMonth: 'ganzer kalender als monat',
+  toWeek: 'ganze woche im kalender',
+  templatesHint: 'Vorlagen speicherst und fügst du im Menü unter dem Listennamen ein. Hier kannst du sie löschen.',
+  templateSaved: (n) => `Vorlage mit ${n} ${n === 1 ? 'eintrag' : 'einträgen'} gespeichert.`,
   feedError: 'nicht erreichbar',
   feedErrors: {
     local: 'Ohne eigenen Server lädt der Browser Apple- und die meisten anderen Kalender nicht (fremde Seiten sind gesperrt). Dafür braucht es den Mac mini als Speicherort.',

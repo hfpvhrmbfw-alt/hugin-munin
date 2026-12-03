@@ -4,7 +4,7 @@ import { SHOPPING_CATEGORIES, REPEATS, MODULES, STORAGE_MODES, MEAL_SLOTS, CHORE
 import {
   groupShopping, sortTasks, itemsOf, overview, agenda, addDays, alive, tabLayout, addressFields, choreState, balances,
   settleUp, monthTotal, upcomingBirthdays, nextBirthday, mealWeek, pinnedNotes, visibleGifts, progress, weekStart,
-  shoppingHistory, search, monthGrid,
+  shoppingHistory, ingredientLines, search, closestNames, trash, TRASH_DAYS, monthGrid, syncProblem,
 } from './logic.js';
 import {
   APP_NAME, TABS, CATEGORY, REPEAT, REPEAT_EVERY, THEME, SYNC, MSG, MODULE, STORAGE, MEAL_SLOT, CHORE_UNIT, GIFT_STATUS, AREA, RAVEN,
@@ -68,7 +68,7 @@ function allEvents(state) {
 /** Ist ein Modul eingeschaltet? */
 export const on = (state, module) => state.settings.modules.includes(module);
 
-const group = (text) => `<h2 class="cap group">${esc(text)}</h2>`;
+const group = (text, cls = '') => `<h2 class="cap group${cls}">${esc(text)}</h2>`;
 /** Kleine Raben-Silhouette (icons/mini-*.png), färbt sich mit der Schrift. */
 const mini = (pose) => `<span class="mini" style="--mini:url('icons/mini-${pose}.png')" aria-hidden="true"></span>`;
 const SYNC_RAVEN = { ok: 'zwei', syncing: 'fliegt', offline: 'schlaeft' };
@@ -96,6 +96,7 @@ const ICON = {
   gifts: '<rect x="4" y="9" width="16" height="11" rx="1.5"/><path d="M3 9h18M12 9v11M12 9c-2-4-6-4-6-1.5S12 9 12 9zM12 9c2-4 6-4 6-1.5S12 9 12 9z"/>',
   templates: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/>',
   search: '<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/>',
+  copy: '<rect x="8.5" y="8.5" width="11" height="11" rx="1.5"/><path d="M15.5 8.5V6A1.5 1.5 0 0 0 14 4.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5"/>',
   share: '<path d="M12 15V3.5M8 7.5l4-4 4 4"/><path d="M8.5 11H6.5A1.5 1.5 0 0 0 5 12.5v6A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-6a1.5 1.5 0 0 0-1.5-1.5h-2"/>',
 };
 const icon = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[name]}</svg>`;
@@ -117,16 +118,18 @@ export function renderShell(state) {
   const tabs = layout.bar.map((id) =>
     `<button role="tab" type="button" data-action="tab" data-tab="${id}" aria-selected="${selected === id}" tabindex="${selected === id ? 0 : -1}">${icon(id)}${TABS[id]}</button>`).join('');
   const s = state.sync;
-  const syncText = !state.session ? SYNC.local
-    : s.status === 'ok' ? `${SYNC.ok} ${fmtTime.format(new Date(s.at))}` : (s.message || SYNC[s.status] || '');
+  // Stand des Abgleichs nur zeigen, wenn etwas nicht klappt (offline, Fehler, neu anmelden).
+  const problem = state.session && syncProblem(s.status);
+  const syncText = problem ? (s.message || SYNC[s.status] || '') : '';
   // Unterseiten aus „mehr“ bekommen einen Weg zurück (Projekt-Details haben ihren eigenen).
-  const sub = layout.more.includes(tab) && !(tab === 'projects' && state.projectId);
+  const sub = layout.more.includes(tab);
   return `<div class="app">
   <header class="apphead"><div class="wrap"><h1>${mini('kopf')}${esc(APP_NAME)}</h1>
-    <button type="button" class="sync cap" data-action="open-storage" data-status="${attr(state.session ? s.status : 'local')}" aria-live="polite" title="${attr(state.session ? syncText : MSG.syncLocalLong)}">${state.session && SYNC_RAVEN[s.status] ? mini(SYNC_RAVEN[s.status]) : ''}${esc(syncText)}</button>
+    ${problem ? `<button type="button" class="sync cap" data-action="open-storage" data-status="${attr(s.status)}" aria-live="polite" title="${attr(syncText)}">${SYNC_RAVEN[s.status] ? mini(SYNC_RAVEN[s.status]) : ''}${esc(syncText)}</button>` : ''}
     ${iconBtn('search', 'Suche', `data-action="tab" data-tab="search"${tab === 'search' ? ' aria-current="page"' : ''}`)}</div></header>
   <main class="wrap" id="main">${sub ? backLink('more', TABS.more) : ''}${renderTab(state, tab)}</main>
   ${flashNote(state)}
+  ${tab === 'today' && !state.undo && !state.flash ? hintToast(state) : ''}
   ${state.undo ? `<div class="toast" role="status"><span>${esc(state.undo.text)}</span><button class="btn small" type="button" data-action="undo">rückgängig</button></div>` : ''}
   <nav class="tabbar" aria-label="Bereiche"><div class="wrap" role="tablist">${tabs}</div></nav></div>`;
 }
@@ -144,11 +147,8 @@ function renderTab(state, tab) {
     case 'meals': return renderMeals(state);
     case 'chores': return renderChores(state);
     case 'expenses': return renderExpenses(state);
-    case 'projects': return renderProjects(state);
     case 'notes': return renderNotes(state);
     case 'contacts': return renderContacts(state);
-    case 'gifts': return renderGifts(state);
-    case 'templates': return renderTemplates(state);
     case 'more': return renderMore(state);
     case 'search': return renderSearch(state);
     default: return renderToday(state);
@@ -178,8 +178,8 @@ function eventLine(state, occ, today, current = false) {
 function taskTags(state, item, today, showDue) {
   const overdue = item.dueDate && item.dueDate < today && !item.done;
   return [
-    item.dueDate && (showDue || overdue) ? `<span class="tag${overdue ? ' late' : ''}">${overdue && showDue ? 'überfällig · ' : ''}${esc(dayLabel(item.dueDate, today))}</span>` : '',
-    item.important ? '<span class="tag inv">wichtig</span>' : '',
+    item.dueDate && (showDue || overdue) ? `<span class="tag${overdue ? ' late' : ''}">${overdue ? 'seit ' : ''}${esc(dayLabel(item.dueDate, today))}</span>` : '',
+    item.important ? '<span class="tag inv" title="wichtig">wichtig</span>' : '',
     item.assignee && !who(state, item.assignee) ? `<span class="tag">${esc(memberName(state, item.assignee))}</span>` : '',
   ].join('');
 }
@@ -218,79 +218,62 @@ function renderToday(state) {
   const now = state.now || '';
   const evOf = (occ) => state.events.find((e) => e.id === occ.eventId);
   const next = plan ? plan.events.find((occ) => { const ev = evOf(occ); return ev.startTime && (ev.endTime || ev.startTime) >= now; }) : null;
-  const todayRows = plan ? plan.events.map((e) => eventLine(state, e, state.today, e === next)).join('') + plan.tasks.map((id) => taskLine(state, byId.get(id), state.today)).join('') : '';
-  const week = o.week.map((d) => `<div class="day">${dayHead(d.date, state.today)}
-    ${d.events.map((e) => eventLine(state, e, state.today)).join('')}${d.tasks.map((id) => taskLine(state, byId.get(id), state.today)).join('')}</div>`).join('');
+  const birthdays = on(state, 'contacts') ? upcomingBirthdays(state.data.contacts, state.today, 7) : [];
+  const contactsById = new Map(state.data.contacts.map((c) => [c.id, c]));
+  const nowRows = [
+    ...o.overdue.map((id) => taskLine(state, byId.get(id), state.today)),
+    ...birthdays.filter((b) => b.inDays === 0).map((b) => birthdayLine(state, contactsById.get(b.contactId), b)),
+    todayMeals(state), todayChores(state),
+    ...(plan ? plan.events.map((e) => eventLine(state, e, state.today, e === next)) : []),
+    ...(plan ? plan.tasks.map((id) => taskLine(state, byId.get(id), state.today)) : []),
+  ].join('');
+  // Bald: die nächsten fünf Dinge der Woche, Geburtstage mit dabei
+  const soon = [
+    ...o.week.flatMap((d) => [
+      ...d.events.filter((e) => e.start === d.date).map((e) => ({ date: d.date, html: soonLine(eventParts(state, e, state.today).inner, d.date, state.today) })),
+      ...d.tasks.map((id) => ({ date: d.date, html: soonLine(`<span class="t"><b>${esc(byId.get(id).title)}</b></span>`, d.date, state.today) })),
+    ]),
+    ...birthdays.filter((b) => b.inDays > 0).map((b) => ({ date: b.date, html: soonLine(`<span class="t"><b>${esc(contactsById.get(b.contactId).name)}</b><span>geburtstag${b.age !== null ? `${sep}wird ${b.age}` : ''}</span></span>`, b.date, state.today) })),
+  ].sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : 0)).slice(0, 5).map((x) => x.html).join('');
   const meta = [
     esc(fmtDay.format(asDate(state.today))),
-    on(state, 'shopping') ? esc(MSG.shoppingOpen(o.shoppingOpen)) : '',
-    o.overdue.length ? esc(MSG.overdue(o.overdue.length)) : '',
+    on(state, 'shopping') && o.shoppingOpen ? esc(MSG.shoppingOpen(o.shoppingOpen)) : '',
+    o.overdue.length ? `<b class="late">${esc(MSG.overdue(o.overdue.length))}</b>` : '',
   ].filter(Boolean).join(sep);
   const hasPlan = on(state, 'calendar') || on(state, 'tasks');
-  const extras = todayMeals(state) + todayChores(state);
-  const open = on(state, 'tasks') ? todayOpen(state) : '';
-  // Pinnwand oben nur, wenn etwas dranhängt; das leere Eingabefeld steht unten.
-  const pins = on(state, 'board') && pinnedNotes(state.data.notes).length > 0;
+  const pins = on(state, 'notes') && pinnedNotes(state.data.notes).length > 0;
   return `
   <h1 class="bigtitle">heute</h1>
   <p class="meta-line">${meta}</p>
   ${quickAdd(state)}
   ${pins ? todayBoard(state) : ''}
-  ${o.overdue.length ? `<section class="section">${group('überfällig')}${o.overdue.map((id) => taskLine(state, byId.get(id), state.today)).join('')}</section>` : ''}
-  ${hasPlan || on(state, 'meals') || on(state, 'chores') ? `<section class="section">${group('heute')}${extras}${todayRows || (extras || open ? `<p class="empty">${esc(MSG.nothingToday)}</p>` : emptyState('today', MSG.nothingToday))}</section>` : ''}
-  ${open}
-  ${todayHint(state)}
-  ${on(state, 'contacts') ? todayBirthdays(state) : ''}
-  ${hasPlan ? `<section class="section"><h2 class="head2">diese woche</h2>${week || `<p class="empty">${esc(MSG.nothingWeek)}</p>`}</section>` : ''}
-  ${on(state, 'calendar') ? todayLater(state) : ''}
-  ${on(state, 'board') && !pins ? todayBoard(state) : ''}`;
+  <section class="section">${group('jetzt', ' is-today')}${nowRows || (soon ? `<p class="empty">${esc(MSG.nothingToday)}</p>` : emptyState('today', MSG.nothingToday))}</section>
+  ${soon ? `<section class="section">${group('bald')}${soon}</section>` : ''}
+  ${on(state, 'calendar') ? `<button type="button" class="item more-link" data-action="cal-week"><span class="t"><span>${esc(MSG.toWeek)}</span></span>${icon('next')}</button>` : hasPlan ? '' : ''}`;
 }
 
-/** Termine nach dieser Woche (bis drei Monate), zum Vorausplanen. Höchstens acht, dann Verweis auf den Kalender. */
-function todayLater(state) {
-  const from = addDays(state.today, 7);
-  const occs = agenda({ ...state.data, events: state.events, items: [] }, from, addDays(state.today, 90))
-    .flatMap((d) => d.events.filter((e) => e.start === d.date || d.date === from).map((e) => ({ ...e, day: d.date })));
-  const rows = occs.slice(0, 8).map((occ) => {
-    const p = eventParts(state, occ, state.today);
-    return `<div class="item">${p.inner.replace('<span class="n">', `<span class="n">${esc(dayLabel(occ.day, state.today))} `)}</div>`;
-  }).join('');
-  return `<section class="section"><h2 class="head2">demnächst</h2>${rows || `<p class="empty">${esc(MSG.nothingLater)}</p>`}
-    <button type="button" class="item more-link" data-action="cal-month"><span class="t"><span>${esc(MSG.toMonth)}</span></span>${icon('next')}</button></section>`;
-}
+/** Zeile unter „bald“: Inhalt links, Tag (und Uhrzeit) rechts. */
+const soonLine = (inner, date, today) => `<div class="item">${inner.includes('<span class="n">')
+  ? inner.replace('<span class="n">', `<span class="n">${esc(dayLabel(date, today))} `) : `${inner}<span class="n">${esc(dayLabel(date, today))}</span>`}</div>`;
 
-/** Offene Aufgaben ohne Datum, damit sie auf „heute“ nicht untergehen. Wichtige zuerst, höchstens fünf. */
-function todayOpen(state) {
-  const lists = new Set(alive(state.data.lists).filter((l) => l.kind === 'tasks' && !l.archived).map((l) => l.id));
-  const open = sortTasks(state.data.items.filter((i) => lists.has(i.list) && !i.done && !i.dueDate));
-  if (!open.length) return '';
-  const more = open.length > 5 ? `<button type="button" class="item more-link" data-action="tab" data-tab="tasks"><span class="t"><span>${esc(MSG.moreTasks(open.length - 5))}</span></span>${icon('next')}</button>` : '';
-  return `<section class="section">${group('offen, ohne datum')}${open.slice(0, 5).map((i) => taskLine(state, i, state.today)).join('')}${more}</section>`;
-}
-
-/** Schnell etwas eintragen, ohne den Bereich zu wechseln. Tag und Uhrzeit dürfen im Text stehen. */
+/** Schnell etwas eintragen. Mit Uhrzeit wird es ein Termin, sonst eine Aufgabe (Tag im Text = fällig). */
 function quickAdd(state) {
-  const kinds = [['tasks', 'aufgabe'], ['shopping', 'einkauf'], ['calendar', 'termin']].filter(([m]) => on(state, m));
-  if (!kinds.length) return '';
-  const pick = kinds.some(([m]) => m === state.quickKind) ? state.quickKind : kinds[0][0];
-  const select = kinds.length > 1
-    ? `<select name="kind" aria-label="Art">${kinds.map(([m, label]) => `<option value="${m}" ${m === pick ? 'selected' : ''}>${label}</option>`).join('')}</select>`
-    : `<input type="hidden" name="kind" value="${pick}">`;
+  if (!on(state, 'tasks') && !on(state, 'calendar')) return '';
   return `<form class="search quick" data-form="quick-add">
     <input name="text" autocomplete="off" aria-label="Schnell eintragen" placeholder="Neu, z. B. Zahnarzt morgen 9 Uhr" enterkeyhint="done">
-    ${select}<button class="iconbtn" type="submit" aria-label="Eintragen" title="Eintragen">${icon('plus')}</button></form>`;
+    <button class="iconbtn" type="submit" aria-label="Eintragen" title="Eintragen">${icon('plus')}</button></form>`;
 }
 
-/** Ein Hinweis zur Zeit, klein unter dem Tag: App auf den Home-Bildschirm holen, sonst Sicherung fällig. */
-function todayHint(state) {
+/** Ein Hinweis zur Zeit als Meldung unten: App auf den Home-Bildschirm holen, sonst Sicherung fällig. */
+function hintToast(state) {
   if (state.installHint) {
-    const btn = state.installHint === 'prompt' ? '<button class="btn small primary" type="button" data-action="install">Installieren</button>' : '';
-    return `<div class="hintline"><p><span class="cap">tipp</span>${esc(state.installHint === 'ios' ? MSG.installIos : MSG.installOther)}</p>
-      <div class="actions-row">${btn}<button class="btn small quiet" type="button" data-action="dismiss-hint" data-hint="install">Verstanden</button></div></div>`;
+    const btn = state.installHint === 'prompt' ? '<button class="btn small" type="button" data-action="install">installieren</button>' : '';
+    return `<div class="toast hint" role="status"><span>${esc(state.installHint === 'ios' ? MSG.installIos : MSG.installOther)}</span>
+      ${btn}<button class="btn small" type="button" data-action="dismiss-hint" data-hint="install">verstanden</button></div>`;
   }
   if (state.backupDue) {
-    return `<div class="hintline"><p><span class="cap">sicherung</span>${esc(state.lastExport ? MSG.backupDue : MSG.backupNever)}</p>
-      <div class="actions-row"><button class="btn small" type="button" data-action="export">Jetzt sichern</button><button class="btn small quiet" type="button" data-action="dismiss-hint" data-hint="backup">Später</button></div></div>`;
+    return `<div class="toast hint" role="status"><span>${esc(state.lastExport ? MSG.backupDue : MSG.backupNever)}</span>
+      <button class="btn small" type="button" data-action="export">sichern</button><button class="btn small" type="button" data-action="dismiss-hint" data-hint="backup">später</button></div>`;
   }
   return '';
 }
@@ -299,9 +282,7 @@ function todayBoard(state) {
   const notes = pinnedNotes(state.data.notes);
   const cards = notes.map((n) => `<div class="pin"><div class="t">${n.title ? `<b>${esc(n.title)}</b>` : ''}${n.body ? `<p>${esc(n.body)}</p>` : ''}
     ${who(state, n.changedBy) || `<span class="cap">${esc(memberName(state, n.changedBy) || '')}</span>`}</div>${iconBtn('close', 'Abnehmen', `data-action="unpin" data-id="${n.id}"`)}</div>`).join('');
-  return `<section class="section board"><h2 class="cap group">${mini('traegt')}pinnwand</h2>${cards}
-    <form class="search" data-form="add-pin"><input name="body" autocomplete="off" aria-label="Auf die Pinnwand" placeholder="Nachricht an alle" required>
-    <button class="iconbtn" type="submit" aria-label="Anheften" title="Anheften">${icon('plus')}</button></form></section>`;
+  return `<section class="section board">${cards}</section>`;
 }
 
 function todayMeals(state) {
@@ -317,30 +298,34 @@ function todayChores(state) {
     .map(({ c, st }) => choreLine(state, c, st)).join('');
 }
 
-function todayBirthdays(state) {
-  const list = upcomingBirthdays(state.data.contacts, state.today, 14);
-  if (!list.length) return '';
-  const byId = new Map(state.data.contacts.map((c) => [c.id, c]));
-  return `<section class="section">${group('geburtstage')}${list.map((b) => birthdayLine(state, byId.get(b.contactId), b)).join('')}</section>`;
-}
-
 function birthdayLine(state, c, b) {
   const when = b.inDays === 0 ? 'heute' : b.inDays === 1 ? 'morgen' : `in ${b.inDays} tagen`;
-  return `<div class="item"${b.inDays === 0 ? ' aria-current="true"' : ''}><span class="t"><b>${esc(c.name)}</b><span>${esc(dayLabel(b.date, state.today))}${b.age !== null ? `${sep}wird ${b.age}` : ''}</span></span><span class="n">${esc(when)}</span></div>`;
+  const ideas = giftsFor(state, c.name).filter((g) => g.status === 'idea').length;
+  return `<div class="item"${b.inDays === 0 ? ' aria-current="true"' : ''}><span class="t"><b>${esc(c.name)}</b><span>${b.inDays === 0 ? 'hat geburtstag' : esc(dayLabel(b.date, state.today))}${b.age !== null ? `${sep}wird ${b.age}` : ''}${ideas ? `${sep}${ideas === 1 ? '1 geschenkidee' : `${ideas} geschenkideen`}` : ''}</span></span><span class="n">${esc(when)}</span></div>`;
 }
+
+/** Geschenkideen für einen Namen, die diese Person sehen darf. */
+const giftsFor = (state, name) => visibleGifts(state.data.gifts, state.session?.user.id || null).filter((g) => g.forName.trim().toLowerCase() === name.trim().toLowerCase());
 
 // ---- Listen ------------------------------------------------------------------
 
 function listPicker(state, kind, currentId) {
-  const lists = alive(state.data.lists).filter((l) => l.kind === kind && !l.archived).sort((a, b) => a.sort - b.sort);
+  // Bei den Aufgaben stehen die Projekte mit in der Auswahl, abgeschlossene am Ende.
+  const kinds = kind === 'tasks' ? ['tasks', 'project'] : [kind];
+  const lists = alive(state.data.lists).filter((l) => kinds.includes(l.kind) && (!l.archived || l.kind === 'project'))
+    .sort((a, b) => a.archived - b.archived || (a.kind === 'project') - (b.kind === 'project') || a.sort - b.sort);
   const current = lists.find((l) => l.id === currentId);
-  const opts = lists.map((l) => `<option value="${l.id}" ${l.id === currentId ? 'selected' : ''}>${esc(l.name.toLocaleLowerCase('de-DE'))}</option>`).join('');
-  // Umbenennen und neue Liste stehen im Listenmenü, sichtbar bleibt nur „teilen“.
-  const what = kind === 'template' ? 'vorlage' : 'liste';
+  const label = (l) => `${l.kind === 'project' ? 'projekt: ' : ''}${l.name.toLocaleLowerCase('de-DE')}${l.archived ? ' (abgeschlossen)' : ''}`;
+  const opts = lists.map((l) => `<option value="${l.id}" ${l.id === currentId ? 'selected' : ''}>${esc(label(l))}</option>`).join('');
+  const templates = alive(state.data.lists).filter((l) => l.kind === 'template').sort((a, b) => a.sort - b.sort);
+  // Umbenennen, neue Liste und Vorlagen stehen im Listenmenü, sichtbar bleibt nur „teilen“.
   return `<div class="listbar">
-    <label class="listpick"><span class="name">${esc(current?.name || '')}</span>${icon('down')}<select aria-label="Liste wählen, umbenennen oder neu" data-action="pick-list" data-kind="${kind}">${opts}
-      <option disabled>──────────</option><option value="__rename">${what} umbenennen …</option><option value="__new">neue ${what} …</option></select></label>
-    ${kind !== 'template' ? iconBtn('share', 'Liste teilen', `data-action="share-list" data-id="${currentId}"`) : ''}</div>`;
+    <label class="listpick"><span class="name">${esc(current?.name || '')}</span>${icon('down')}<select aria-label="Liste wählen, umbenennen, neu oder Vorlage" data-action="pick-list" data-kind="${kind}">${opts}
+      <option disabled>──────────</option><option value="__rename">umbenennen …</option><option value="__new">neue liste …</option>
+      ${kind === 'tasks' ? '<option value="__project">neues projekt …</option>' : ''}
+      <option value="__save-template">als vorlage speichern …</option>
+      ${templates.length ? `<optgroup label="vorlage einfügen">${templates.map((t) => `<option value="tpl:${t.id}">${esc(t.name.toLocaleLowerCase('de-DE'))}</option>`).join('')}</optgroup>` : ''}</select></label>
+    ${iconBtn('share', 'Liste teilen', `data-action="share-list" data-id="${currentId}"`)}</div>`;
 }
 
 function doneBlock(listId, rows) {
@@ -367,8 +352,7 @@ function renderShopping(state) {
     <button class="iconbtn" type="submit" aria-label="Dazu" title="Dazu">${icon('plus')}</button></form>
   <datalist id="shop-suggest">${suggest.map((t) => `<option value="${attr(t)}">`).join('')}</datalist>
   ${groups ? `${groups}<div class="list-end">${mini('schaut')}</div>` : emptyState('shopping', MSG.emptyList)}
-  ${g.done.length ? doneBlock(list.id, g.done.map((i) => shopRow(state, i))) : ''}
-  ${templatePicker(state, list.id)}`;
+  ${g.done.length ? doneBlock(list.id, g.done.map((i) => shopRow(state, i))) : ''}`;
 }
 
 /** Bereich beim Hinzufügen: „automatisch“ rät aus dem Namen und merkt sich, was ihr umsortiert habt. */
@@ -396,24 +380,19 @@ function renderTasks(state) {
   if (!list) return '';
   const items = sortTasks(itemsOf(state.data.items, list.id));
   const open = items.filter((i) => !i.done); const done = items.filter((i) => i.done);
+  const project = list.kind === 'project';
+  const pr = project ? progress(state.data.items, list.id) : null;
   return `${listPicker(state, 'tasks', list.id)}
-  <p class="meta-line">${open.length} offen${done.length ? `${sep}${done.length} erledigt` : ''}</p>
+  <p class="meta-line">${project ? `projekt${sep}${pr.done} von ${pr.total} erledigt` : `${open.length} offen${done.length ? `${sep}${done.length} erledigt` : ''}`}</p>
+  ${pr?.total ? `<div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="${pr.total}" aria-valuenow="${pr.done}"><span style="width:${(pr.done / pr.total) * 100}%"></span></div>` : ''}
   <form class="search" data-form="add-task">
     <input name="title" autocomplete="off" aria-label="Neue Aufgabe" placeholder="Neue Aufgabe" required>
     <input name="dueDate" type="date" aria-label="Fällig">
     <button class="iconbtn" type="submit" aria-label="Dazu" title="Dazu">${icon('plus')}</button></form>
   <section class="section">${open.length ? `${open.map((i) => taskRow(state, i)).join('')}<div class="list-end">${mini('schaut')}</div>` : emptyState('tasks', done.length ? MSG.allDone : MSG.emptyList)}</section>
   ${done.length ? doneBlock(list.id, done.map((i) => taskRow(state, i))) : ''}
-  ${templatePicker(state, list.id)}`;
-}
-
-/** Auswahl "Vorlage einfügen" unter einer Liste, nur mit eingeschalteten Vorlagen. */
-function templatePicker(state, listId) {
-  if (!on(state, 'templates')) return '';
-  const t = alive(state.data.lists).filter((l) => l.kind === 'template').sort((a, b) => a.sort - b.sort);
-  if (!t.length) return '';
-  return `<label class="field inline-field"><span class="cap">vorlage einfügen</span>
-    <select data-action="apply-template" data-list="${listId}"><option value="">auswählen …</option>${t.map((l) => `<option value="${l.id}">${esc(l.name)}</option>`).join('')}</select></label>`;
+  ${project ? `<div class="actions-row"><button class="btn" type="button" data-action="archive-project" data-id="${list.id}">${list.archived ? 'wieder öffnen' : 'abschließen'}</button>
+    <button class="btn quiet" type="button" data-action="delete" data-collection="lists" data-id="${list.id}" data-confirm="1">projekt löschen</button></div>` : ''}`;
 }
 
 function taskRow(state, i) {
@@ -442,6 +421,8 @@ function renderCalendar(state) {
   const month = state.calView === 'month';
   const editing = state.editing && state.data.events.find((e) => e.id === state.editing);
   const eventRow = (occ) => { const p = eventParts(state, occ, state.today); return p.ev.feed ? `<div class="item feed">${p.inner}</div>` : `<button type="button" class="item" data-action="edit-event" data-id="${p.ev.id}">${p.inner}</button>`; };
+  const adding = state.editing === 'new-event';
+  const plus = iconBtn('plus', 'Termin mit allen Angaben', `data-action="edit" data-id="new-event" aria-expanded="${adding}"`);
   const views = `<div class="seg" role="group" aria-label="Ansicht">${[['list', 'liste'], ['month', 'monat']].map(([v, label]) =>
     `<button type="button" class="btn small" data-action="cal-view" data-view="${v}" aria-pressed="${(state.calView || 'list') === v}">${label}</button>`).join('')}</div>`;
   if (month) {
@@ -456,7 +437,7 @@ function renderCalendar(state) {
     }).join('');
     const sel = byDay.get(pick);
     return `
-  <h1 class="bigtitle">Kalender</h1>
+  <div class="titlebar"><h1 class="bigtitle">Kalender</h1>${plus}</div>
   <div class="calbar">${iconBtn('back', 'Monat zurück', 'data-action="cal-move" data-step="-1"')}
     <span class="cap">${esc(fmtMonth.format(asDate(`${g.month}-01`)))}</span>
     ${iconBtn('next', 'Monat weiter', 'data-action="cal-move" data-step="1"')}</div>
@@ -464,9 +445,7 @@ function renderCalendar(state) {
   ${quickEvent()}
   <div class="month"><div class="wdays" aria-hidden="true">${['mo', 'di', 'mi', 'do', 'fr', 'sa', 'so'].map((x) => `<span>${x}</span>`).join('')}</div><div class="mgrid">${cells}</div></div>
   <section class="section">${dayHead(pick, state.today)}${sel ? sel.events.map(eventRow).join('') : `<p class="empty small">${esc(MSG.noEventsDay)}</p>`}</section>
-  ${eventForm(state, editing || null, pick)}
-  ${feedSection(state)}
-  ${aboSection(state)}`;
+  ${editing || adding ? eventForm(state, editing || null, pick) : ''}`;
   }
   const from = addDays(state.today, state.calOffset * 28);
   const to = addDays(from, 27);
@@ -474,17 +453,14 @@ function renderCalendar(state) {
   const list = days.map((d) => `<div class="day">${dayHead(d.date, state.today)}
     ${d.events.map(eventRow).join('')}</div>`).join('');
   return `
-  <h1 class="bigtitle">Kalender</h1>
+  <div class="titlebar"><h1 class="bigtitle">Kalender</h1>${plus}</div>
   <div class="calbar">${iconBtn('back', 'Vier Wochen zurück', 'data-action="cal-move" data-step="-1"')}
     <span class="cap">${esc(fmtRange.format(asDate(from)))} – ${esc(fmtRange.format(asDate(to)))}</span>
     ${iconBtn('next', 'Vier Wochen weiter', 'data-action="cal-move" data-step="1"')}</div>
   ${views}
   ${quickEvent()}
-  ${editing ? eventForm(state, editing) : ''}
-  <section class="section">${list || emptyState('calendar', MSG.noEvents)}</section>
-  ${editing ? '' : eventForm(state, null)}
-  ${feedSection(state)}
-  ${aboSection(state)}`;
+  ${editing || adding ? eventForm(state, editing || null) : ''}
+  <section class="section">${list || emptyState('calendar', MSG.noEvents)}</section>`;
 }
 
 /** Adresse des Kalender-Abos (Termine des Haushalts für den Apple-Kalender), '' wenn aus. */
@@ -505,7 +481,7 @@ function aboSection(state) {
     <div class="howto small">${steps('iphone', MSG.aboIphone)}${steps('mac', MSG.aboMac)}<p class="empty">${esc(MSG.aboNote)}</p></div>
     <div class="actions"><button class="btn" type="button" data-action="abo-renew">Neuer Link</button>
       <button class="btn quiet" type="button" data-action="abo-off">Abschalten</button></div>`;
-  return `<details${state.editing === 'abo' ? ' open' : ''}><summary>im apple-kalender anzeigen</summary><div>${body}</div></details>`;
+  return `<h3 class="cap group">im apple-kalender anzeigen</h3>${body}`;
 }
 
 /** Fremde Kalender: Liste mit Stand und Formular zum Hinzufügen. */
@@ -517,7 +493,7 @@ function feedSection(state) {
     return `<div class="item"><span class="t"><b>${esc(c.title || 'kalender')}</b><span${f?.error ? ' class="err"' : ''}>${status}</span></span>
       ${iconBtn('close', 'Kalender entfernen', `data-action="delete" data-collection="calendars" data-id="${c.id}"`)}</div>`;
   }).join('');
-  return `<details${state.editing === 'feeds' ? ' open' : ''}><summary>fremde kalender${cals.length ? ` (${cals.length})` : ''}</summary><div>
+  return `<h3 class="cap group">fremde kalender einblenden</h3>
     <p class="empty small">${esc(MSG.feedsHint)}${state.session ? '' : ` ${esc(MSG.feedsLocal)}`}</p>
     ${rows}
     <details class="howto"><summary>apple-kalender einblenden</summary><div class="small">
@@ -530,7 +506,7 @@ function feedSection(state) {
       <div class="pair"><label class="field"><span class="cap">name</span><input name="title" placeholder="optional"></label>
         <label class="field"><span class="cap">adresse</span><input name="url" autocomplete="off" autocapitalize="none" placeholder="webcal://…" required></label></div>
       <div class="actions"><button class="btn primary" type="submit">Hinzufügen</button>
-        ${cals.length ? '<button class="btn" type="button" data-action="reload-feeds">Neu laden</button>' : ''}</div></form></div></details>`;
+        ${cals.length ? '<button class="btn" type="button" data-action="reload-feeds">Neu laden</button>' : ''}</div></form>`;
 }
 
 function eventForm(state, ev, day = state.today) {
@@ -538,7 +514,7 @@ function eventForm(state, ev, day = state.today) {
   const people = state.members.map((m) => `<label class="check inline"><input type="checkbox" name="people" value="${m.id}" ${v.people.includes(m.id) ? 'checked' : ''}><span class="t"><b>${esc(m.name || 'ohne Namen')}</b></span></label>`).join('');
   // Das Übliche (Titel, Tag, Uhrzeit) offen, der Rest unter „mehr angaben“. Offen, wenn dort schon etwas steht.
   const extra = v.endDate !== v.startDate || v.repeat !== 'none' || v.notes || v.people.length;
-  return `<details ${ev ? 'open' : ''} class="event-form" data-key="event-form"><summary>${ev ? 'termin ändern' : 'neuer termin mit allen angaben'}</summary><div>
+  return `<details open class="event-form" data-key="event-form"><summary>${ev ? 'termin ändern' : 'neuer termin'}</summary><div>
   <form class="editor" data-form="save-event" data-id="${ev ? ev.id : ''}">
     <label class="field"><span class="cap">titel</span><input name="title" value="${attr(v.title)}" required></label>
     <label class="field"><span class="cap">tag</span><input name="startDate" type="date" value="${v.startDate}" required></label>
@@ -552,7 +528,7 @@ function eventForm(state, ev, day = state.today) {
     ${people ? `<fieldset class="people"><legend class="cap">wer</legend>${people}</fieldset>` : ''}
     <label class="field"><span class="cap">notiz</span><input name="notes" value="${attr(v.notes || '')}"></label></div></details>
     <div class="actions"><button class="btn primary" type="submit">Speichern</button>
-      ${ev ? `<button class="btn" type="button" data-action="cancel-edit">Abbrechen</button><button class="btn" type="button" data-action="delete-event" data-id="${ev.id}">Löschen</button>` : ''}</div>
+      <button class="btn" type="button" data-action="cancel-edit">Abbrechen</button>${ev ? `<button class="btn" type="button" data-action="delete-event" data-id="${ev.id}">Löschen</button>` : ''}</div>
   </form></div></details>`;
 }
 
@@ -563,8 +539,9 @@ function renderMeals(state) {
   const week = mealWeek(state.data.meals, monday);
   const byId = new Map(state.data.meals.map((m) => [m.id, m]));
   const days = week.map((d) => `<div class="day">${dayHead(d.date, state.today)}
-    ${d.meals.map((id) => { const m = byId.get(id); return `<div class="item"><span class="t"><b>${esc(m.title)}</b>${m.note ? `<span>${esc(m.note)}</span>` : ''}</span>
-      <span class="tag">${esc(MEAL_SLOT[m.slot])}</span>${iconBtn('close', 'Entfernen', `data-action="delete" data-collection="meals" data-id="${m.id}"`)}</div>`; }).join('')
+    ${d.meals.map((id) => { const m = byId.get(id); const lines = on(state, 'shopping') ? ingredientLines(m.note) : []; const editing = state.editing === m.id; return `<div class="item"><button type="button" class="t open" data-action="edit" data-id="${m.id}" aria-expanded="${editing}" title="Ändern"><b>${esc(m.title)}</b>${m.note ? `<span>${esc(ingredientLines(m.note).join(', '))}</span>` : ''}</button>
+      <span class="tag">${esc(MEAL_SLOT[m.slot])}</span>${lines.length ? iconBtn('shopping', 'Auf die Einkaufsliste', `data-action="meal-shop" data-id="${m.id}" aria-expanded="${state.mealShop === m.id}"`) : ''}${iconBtn('close', 'Entfernen', `data-action="delete" data-collection="meals" data-id="${m.id}"`)}</div>
+      ${editing ? mealForm(m) : ''}${state.mealShop === m.id && lines.length ? mealShopForm(state, m, lines) : ''}`; }).join('')
       || `<p class="empty small">${esc(MSG.noMeals)}</p>`}</div>`).join('');
   const dayOpts = week.map((d) => `<option value="${d.date}" ${d.date === state.today ? 'selected' : ''}>${esc(dayLabel(d.date, state.today))}</option>`).join('');
   return `
@@ -578,6 +555,24 @@ function renderMeals(state) {
     <select name="slot" aria-label="Mahlzeit">${MEAL_SLOTS.map((m) => `<option value="${m}" ${m === 'dinner' ? 'selected' : ''}>${esc(MEAL_SLOT[m])}</option>`).join('')}</select>
     <button class="iconbtn" type="submit" aria-label="Dazu" title="Dazu">${icon('plus')}</button></form>
   <section class="section">${days}</section>`;
+}
+
+/** Essen ändern: Name und Zutaten, eine pro Zeile (daraus wird „auf die einkaufsliste“). */
+const mealForm = (m) => `<form class="editor taskedit" data-form="edit-meal" data-id="${m.id}">
+    <label class="field"><span class="cap">gericht</span><input name="title" value="${attr(m.title)}" required></label>
+    <label class="field"><span class="cap">zutaten oder notiz (eine pro zeile)</span><textarea name="note" rows="4" placeholder="500 g Hackfleisch&#10;Zwiebeln&#10;Spaghetti">${esc(m.note || '')}</textarea></label>
+    <div class="actions"><button class="btn primary" type="submit">Speichern</button>
+      <button class="btn" type="button" data-action="edit" data-id="${m.id}">Schließen</button></div></form>`;
+
+/** Zutaten eines Essens ankreuzen und auf eine Einkaufsliste setzen. Alle sind vorab angekreuzt. */
+function mealShopForm(state, m, lines) {
+  const lists = alive(state.data.lists).filter((l) => l.kind === 'shopping' && !l.archived).sort((a, b) => a.sort - b.sort);
+  return `<form class="editor" data-form="meal-shop" data-id="${m.id}">
+    <fieldset class="choices"><legend class="cap">auf die einkaufsliste</legend>
+      ${lines.map((l) => `<label class="check inline"><input type="checkbox" name="line" value="${attr(l)}" checked><span class="t"><b>${esc(l)}</b></span></label>`).join('')}</fieldset>
+    ${lists.length > 1 ? `<label class="field"><span class="cap">liste</span><select name="list">${lists.map((l) => `<option value="${l.id}" ${l.id === state.shopListId ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>` : `<input type="hidden" name="list" value="${attr(lists[0]?.id || state.shopListId)}">`}
+    <div class="actions"><button class="btn primary" type="submit">Auf die Liste</button>
+      <button class="btn" type="button" data-action="meal-shop" data-id="${m.id}">Abbrechen</button></div></form>`;
 }
 
 // ---- Haushaltsplan ------------------------------------------------------------
@@ -665,49 +660,13 @@ function expenseForm(state) {
     <div class="actions"><button class="btn primary" type="submit">Speichern</button></div></form>`;
 }
 
-// ---- Projekte ------------------------------------------------------------------
-
-function renderProjects(state) {
-  const projects = alive(state.data.lists).filter((l) => l.kind === 'project').sort((a, b) => a.archived - b.archived || a.sort - b.sort);
-  const p = projects.find((x) => x.id === state.projectId);
-  if (p) return renderProject(state, p);
-  const row = (l) => { const pr = progress(state.data.items, l.id); return `<button type="button" class="item" data-action="open-project" data-id="${l.id}">
-    <span class="t"><b>${esc(l.name)}</b><span>${l.archived ? 'abgeschlossen' : pr.total ? `${pr.done} von ${pr.total} schritten` : 'noch keine schritte'}</span></span>
-    <span class="n">${pr.total ? `${Math.round((pr.done / pr.total) * 100)} %` : ''}</span></button>`; };
-  const active = projects.filter((l) => !l.archived); const archived = projects.filter((l) => l.archived);
-  return `
-  <h1 class="bigtitle">Projekte</h1>
-  <form class="search" data-form="add-project"><input name="name" autocomplete="off" aria-label="Neues Projekt" placeholder="Neues Projekt, z. B. Kinderzimmer streichen" required>
-    <button class="iconbtn" type="submit" aria-label="Anlegen" title="Anlegen">${icon('plus')}</button></form>
-  <section class="section">${active.map(row).join('') || emptyState('projects', MSG.noProjects)}</section>
-  ${archived.length ? `<details><summary>abgeschlossen (${archived.length})</summary><div>${archived.map(row).join('')}</div></details>` : ''}`;
-}
-
-function renderProject(state, p) {
-  const items = sortTasks(itemsOf(state.data.items, p.id));
-  const open = items.filter((i) => !i.done); const done = items.filter((i) => i.done);
-  const pr = progress(state.data.items, p.id);
-  return `<div class="listbar">${iconBtn('back', 'Alle Projekte', 'data-action="back" data-tab="projects"')}
-    <h1 class="bigtitle inline">${esc(p.name)}</h1>${iconBtn('edit', 'Umbenennen', `data-action="rename-list" data-id="${p.id}"`)}</div>
-  <p class="meta-line">${pr.done} von ${pr.total} erledigt</p>
-  ${pr.total ? `<div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="${pr.total}" aria-valuenow="${pr.done}"><span style="width:${(pr.done / pr.total) * 100}%"></span></div>` : ''}
-  <form class="search" data-form="add-step" data-list="${p.id}">
-    <input name="title" autocomplete="off" aria-label="Neuer Schritt" placeholder="Nächster Schritt" required>
-    <input name="dueDate" type="date" aria-label="Fällig">
-    <button class="iconbtn" type="submit" aria-label="Dazu" title="Dazu">${icon('plus')}</button></form>
-  <section class="section">${open.map((i) => taskRow(state, i)).join('') || `<p class="empty">${esc(MSG.emptyList)}</p>`}</section>
-  ${done.length ? doneBlock(p.id, done.map((i) => taskRow(state, i))) : ''}
-  <div class="actions-row"><button class="btn" type="button" data-action="archive-project" data-id="${p.id}">${p.archived ? 'Wieder öffnen' : 'Abschließen'}</button>
-    <button class="btn quiet" type="button" data-action="delete" data-collection="lists" data-id="${p.id}" data-confirm="1">Projekt löschen</button></div>`;
-}
-
 // ---- Notizen -------------------------------------------------------------------
 
 function renderNotes(state) {
   const notes = alive(state.data.notes).sort((a, b) => b.pinned - a.pinned || b.changedAt - a.changedAt);
   const rows = notes.map((n) => (state.editing === n.id ? noteForm(state, n)
     : `<button type="button" class="item" data-action="edit" data-id="${n.id}"><span class="t"><b>${esc(n.title || n.body.split('\n')[0] || 'Notiz')}</b>
-      ${n.title && n.body ? `<span>${esc(n.body.split('\n')[0])}</span>` : ''}</span>${n.pinned && on(state, 'board') ? '<span class="tag">pinnwand</span>' : ''}</button>`)).join('');
+      ${n.title && n.body ? `<span>${esc(n.body.split('\n')[0])}</span>` : ''}</span>${n.pinned ? '<span class="tag">auf heute</span>' : ''}</button>`)).join('');
   return `
   <h1 class="bigtitle">Notizen</h1>
   <details><summary>neue notiz</summary><div>${noteForm(state, null)}</div></details>
@@ -719,7 +678,7 @@ function noteForm(state, n) {
   return `<form class="editor${n ? ' taskedit' : ''}" data-form="save-note" data-id="${n ? n.id : ''}">
     <label class="field"><span class="cap">titel</span><input name="title" value="${attr(v.title)}"></label>
     <label class="field"><span class="cap">text</span><textarea name="body" rows="${n ? 6 : 3}">${esc(v.body)}</textarea></label>
-    ${on(state, 'board') ? `<label class="check inline"><input type="checkbox" name="pinned" ${v.pinned ? 'checked' : ''}><span class="t"><b>an die pinnwand</b></span></label>` : ''}
+    <label class="check inline"><input type="checkbox" name="pinned" ${v.pinned ? 'checked' : ''}><span class="t"><b>oben auf „heute“ anheften</b></span></label>
     <div class="actions"><button class="btn primary" type="submit">Speichern</button>
       ${n ? `<button class="btn" type="button" data-action="cancel-edit">Schließen</button><button class="btn" type="button" data-action="delete" data-collection="notes" data-id="${n.id}">Löschen</button>` : ''}</div></form>`;
 }
@@ -734,15 +693,32 @@ function renderContacts(state) {
     if (state.editing === c.id) return contactForm(state, c);
     const b = nextBirthday(c, state.today);
     const sub = [c.birthday ? `geburtstag ${dayMonth(c.birthday)}${b && b.age !== null ? ` (wird ${b.age})` : ''}` : '', c.phone || ''].filter(Boolean).join(' · ');
-    return `<div class="item"><span class="t"><b>${esc(c.name)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</span>
+    const open = state.contactOpen === c.id;
+    const values = contactValues(c);
+    const name = values.length
+      ? `<button type="button" class="t open" data-action="contact-open" data-id="${c.id}" aria-expanded="${open}"><b>${esc(c.name)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</button>`
+      : `<span class="t"><b>${esc(c.name)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</span>`;
+    return `<div class="item">${name}
       ${c.phone ? `<a class="btn small" href="tel:${attr(c.phone.replace(/[^\d+]/g, ''))}">anrufen</a>` : ''}
-      <button class="iconbtn" type="button" data-action="edit" data-id="${c.id}" aria-label="Ändern" title="Ändern">${icon('edit')}</button></div>`;
+      <button class="iconbtn" type="button" data-action="edit" data-id="${c.id}" aria-label="Ändern" title="Ändern">${icon('edit')}</button></div>
+      ${open ? `<div class="values">${values.map((v) => `<div class="item"><a class="t" href="${attr(v.href)}"${v.external ? ' target="_blank" rel="noopener"' : ''}><span>${esc(v.label)}</span><b>${esc(v.text)}</b></a>
+        ${iconBtn('copy', `${v.label} kopieren`, `data-action="copy" data-text="${attr(v.text)}"`)}</div>`).join('')}</div>` : ''}`;
   }).join('');
   return `
   <h1 class="bigtitle">Kontakte</h1>
   ${soon.length ? `<section class="section">${group('nächste geburtstage')}${soon.map((b) => birthdayLine(state, byId.get(b.contactId), b)).join('')}</section>` : ''}
   <details><summary>neuer kontakt</summary><div>${contactForm(state, null)}</div></details>
-  <section class="section">${group('alle')}${rows || emptyState('contacts', MSG.noContacts)}</section>`;
+  <section class="section">${group('alle')}${rows || emptyState('contacts', MSG.noContacts)}</section>
+  ${giftSection(state)}`;
+}
+
+/** Telefon, E-Mail und Adresse eines Kontakts zum Antippen (Idee aus Magpie). Leere Felder fehlen. */
+function contactValues(c) {
+  return [
+    c.phone && { label: 'telefon', text: c.phone, href: `tel:${c.phone.replace(/[^\d+]/g, '')}` },
+    c.email && { label: 'e-mail', text: c.email, href: `mailto:${c.email}` },
+    c.address && { label: 'adresse', text: c.address, href: `https://maps.apple.com/?q=${encodeURIComponent(c.address.replace(/\s*\n\s*/g, ', '))}`, external: true },
+  ].filter(Boolean);
 }
 
 function contactForm(state, c) {
@@ -761,7 +737,8 @@ function contactForm(state, c) {
 
 // ---- Geschenkideen ---------------------------------------------------------------
 
-function renderGifts(state) {
+/** Geschenkideen unter den Kontakten, nach Person. „für“ ist frei, also auch für Leute ohne Kontakt. */
+function giftSection(state) {
   const gifts = visibleGifts(state.data.gifts, state.session?.user.id || null);
   const groups = new Map();
   for (const g of gifts.sort((a, b) => GIFT_STATUSES.indexOf(a.status) - GIFT_STATUSES.indexOf(b.status) || b.changedAt - a.changedAt)) {
@@ -774,7 +751,7 @@ function renderGifts(state) {
       <select class="mini status" aria-label="Stand" data-action="gift-status" data-id="${g.id}">${GIFT_STATUSES.map((st) => `<option value="${st}" ${st === g.status ? 'selected' : ''}>${esc(GIFT_STATUS[st])}</option>`).join('')}</select>
       ${iconBtn('close', 'Löschen', `data-action="delete" data-collection="gifts" data-id="${g.id}"`)}</div>`).join('')}</section>`).join('');
   return `
-  <h1 class="bigtitle">Geschenke</h1>
+  <h2 class="head2">geschenkideen</h2>
   <details><summary>neue idee</summary><div>
   <form class="editor" data-form="add-gift">
     <div class="pair"><label class="field"><span class="cap">für</span><input name="forName" list="gift-names" autocomplete="off" required></label>
@@ -783,30 +760,7 @@ function renderGifts(state) {
     <label class="field"><span class="cap">link oder notiz</span><input name="extra" autocomplete="off"></label>
     <label class="check inline"><input type="checkbox" name="private" checked><span class="t"><b>nur für mich sichtbar</b></span></label>
     <div class="actions"><button class="btn primary" type="submit">Merken</button></div></form></div></details>
-  ${list || emptyState('gifts', MSG.noGifts)}`;
-}
-
-// ---- Vorlagen ----------------------------------------------------------------------
-
-function renderTemplates(state) {
-  const t = state.data.lists.find((l) => l.id === state.templateId && !l.deleted && l.kind === 'template');
-  if (!t) {
-    return `<h1 class="bigtitle">Vorlagen</h1>${emptyState('projects', MSG.noTemplates)}
-      <div class="actions-row"><button class="btn primary" type="button" data-action="new-list" data-kind="template">Neue Vorlage</button></div>`;
-  }
-  const items = itemsOf(state.data.items, t.id).sort((a, b) => a.sort - b.sort);
-  const targets = alive(state.data.lists).filter((l) => !l.archived && ((l.kind === 'shopping' && on(state, 'shopping')) || (l.kind === 'tasks' && on(state, 'tasks'))));
-  return `${listPicker(state, 'template', t.id)}
-  <p class="meta-line">vorlage${sep}${items.length} einträge</p>
-  <form class="search" data-form="add-template-item">
-    <input name="text" autocomplete="off" aria-label="Hinzufügen" placeholder="Milch, 6 Eier, Brot" required>
-    ${categorySelect()}
-    <button class="iconbtn" type="submit" aria-label="Dazu" title="Dazu">${icon('plus')}</button></form>
-  <section class="section">${items.map((i) => `<div class="item"><span class="t"><b>${i.quantity ? `<span class="fill">${esc(i.quantity)}</span> ` : ''}${esc(i.title)}</b><span>${esc(i.category ? CATEGORY[i.category] : '')}</span></span>
-    ${iconBtn('close', 'Entfernen', `data-action="delete-item" data-id="${i.id}"`)}</div>`).join('') || `<p class="empty">${esc(MSG.emptyList)}</p>`}</section>
-  ${targets.length && items.length ? `<label class="field inline-field"><span class="cap">übernehmen in</span>
-    <select data-action="apply-template-from" data-template="${t.id}"><option value="">liste wählen …</option>${targets.map((l) => `<option value="${l.id}">${esc(l.name)}</option>`).join('')}</select></label>` : ''}
-  <div class="actions-row"><button class="btn quiet" type="button" data-action="delete" data-collection="lists" data-id="${t.id}" data-confirm="1">Vorlage löschen</button></div>`;
+  ${list || `<p class="empty">${esc(MSG.noGifts)}</p>`}`;
 }
 
 // ---- Speicherort (Einrichtung und Mehr) ------------------------------------------------
@@ -843,6 +797,9 @@ const PAIR_MODULES = ['chores', 'expenses'];
 
 function moduleChecks(state, form) {
   const alone = !state.session?.household;
+  if (form) {
+    return `<div class="chips">${MODULES.map((m) => `<label class="chip"><input type="checkbox" name="modules" value="${m}" ${on(state, m) ? 'checked' : ''}><span>${esc(MODULE[m][0])}</span></label>`).join('')}</div>`;
+  }
   return MODULES.map((m) => `<label class="choice"><input type="checkbox" name="modules" value="${m}" ${form ? '' : 'data-action="toggle-module"'} ${on(state, m) ? 'checked' : ''}>
     <span class="t"><b>${esc(MODULE[m][0])}</b><span>${esc(MODULE[m][1])}${alone && PAIR_MODULES.includes(m) ? ` <em class="needs">${esc(MSG.needsPartner)}</em>` : ''}</span></span></label>`).join('');
 }
@@ -855,10 +812,10 @@ function renderSetup(state) {
   <header class="apphead"><div class="wrap"><h1>${mini('kopf')}${esc(APP_NAME)}</h1><span class="sync cap">einrichtung</span></div></header>
   <main class="wrap" id="main">${flashNote(state)}
     <h1 class="bigtitle">Willkommen</h1>
-    <p class="meta-line">zwei fragen, dann geht's los.</p>
+    <p class="meta-line">zwei fragen, dann geht's los. alles lässt sich später unter „mehr“ ändern.</p>
     <form class="editor" data-form="setup">
       ${storageFields(state, mode, true)}
-      <fieldset class="choices"><legend class="cap">was braucht ihr? (später unter „mehr“ änderbar)</legend>${moduleChecks(state, true)}</fieldset>
+      <fieldset class="choices"><legend class="cap">was braucht ihr?</legend>${moduleChecks(state, true)}</fieldset>
       <fieldset class="fields" data-modes="local" ${mode === 'local' ? '' : 'hidden disabled'}>
         <div class="actions"><button class="btn primary" type="submit" name="mode" value="local">Los geht's</button></div></fieldset>
       <fieldset class="fields" data-modes="tailscale domain" ${mode === 'local' ? 'hidden disabled' : ''}>${accountButtons}</fieldset>
@@ -906,13 +863,41 @@ function renderMore(state) {
   ${setting('storage', 'speicherort und teilen', where, account, storageOpen)}
   ${setting('modules', 'module', `${n} von ${MODULES.length} an`, `<p class="empty">Was ausgeschaltet ist, verschwindet überall. Die Einträge bleiben gespeichert.</p>
     <div class="choices">${moduleChecks(state, false)}</div>`)}
+  ${on(state, 'calendar') ? setting('calendars', 'kalender verbinden', calSummary(state), `${feedSection(state)}${aboSection(state)}`, ['feeds', 'abo'].includes(state.editing)) : ''}
+  ${templateSetting(state)}
   ${setting('push', 'erinnerungen', push, pushSection(state))}
   ${setting('theme', 'darstellung', THEME[state.settings.theme] || '', `<label class="field"><span class="cap">farbschema</span><select data-action="theme">${Object.entries(THEME).map(([k, v]) => `<option value="${k}" ${k === state.settings.theme ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>`)}
+  ${trashSetting(state)}
   ${setting('backup', 'sicherung', backup, `<p class="empty">Alle Einträge als Datei sichern oder aus einer Sicherung zurückholen.
       ${s ? esc(MSG.backupServer) : ''}</p>
     <div class="actions-row"><button class="btn" type="button" data-action="export">Sicherung speichern</button>
       <label class="btn">Sicherung laden<input type="file" accept="application/json,.json" data-action="import" hidden></label></div>`)}
   </section>`;
+}
+
+/** Papierkorb: Gelöschtes der letzten 30 Tage, einzeln wiederherstellen. */
+function trashSetting(state) {
+  const rows = trash(state.data, state.nowMs, state.session?.user.id || null);
+  const day = (ms) => { const d = new Date(ms); return dayLabel(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`, state.today); };
+  const body = rows.length
+    ? `<p class="empty">${esc(MSG.trashHint(TRASH_DAYS))}</p>${rows.map((r) => `<div class="item"><span class="t"><b>${esc(r.title)}</b><span>${esc(AREA[r.area] || '')}${sep}gelöscht ${esc(day(r.deletedAt))}</span></span>
+      <button class="btn small" type="button" data-action="restore" data-collection="${r.collection}" data-id="${r.id}">Wiederherstellen</button></div>`).join('')}`
+    : `<p class="empty">${esc(MSG.trashEmpty(TRASH_DAYS))}</p>`;
+  return setting('trash', 'papierkorb', rows.length ? `${rows.length} ${rows.length === 1 ? 'eintrag' : 'einträge'}` : 'leer', body);
+}
+
+/** Eine Zeile Stand für „kalender verbinden“. */
+function calSummary(state) {
+  const n = alive(state.data.calendars).length;
+  return [n ? `${n} fremde` : '', state.feedLink ? 'abo an' : ''].filter(Boolean).join(' · ') || 'nichts verbunden';
+}
+
+/** Gespeicherte Vorlagen zum Löschen. Anlegen und einfügen geht im Listenmenü. */
+function templateSetting(state) {
+  const t = alive(state.data.lists).filter((l) => l.kind === 'template').sort((a, b) => a.sort - b.sort);
+  if (!t.length) return '';
+  return setting('templates', 'vorlagen', `${t.length}`, `<p class="empty">${esc(MSG.templatesHint)}</p>${t.map((l) => `<div class="item"><span class="t"><b>${esc(l.name)}</b><span>${itemsOf(state.data.items, l.id).length} einträge</span></span>
+    ${iconBtn('close', 'Vorlage löschen', `data-action="delete" data-collection="lists" data-id="${l.id}" data-confirm="1"`)}</div>`).join('')}`);
 }
 
 /** Erinnerungen ein- und ausschalten, je Gerät. state.push: unsupported | no-server | off | on | denied */
@@ -931,11 +916,11 @@ function pushSection(state) {
 /** Daten der eingeschalteten Module, für die Suche. */
 function searchable(state) {
   const d = state.data;
-  const kinds = new Set([on(state, 'shopping') && 'shopping', on(state, 'tasks') && 'tasks', on(state, 'projects') && 'project'].filter(Boolean));
+  const kinds = new Set([on(state, 'shopping') && 'shopping', on(state, 'tasks') && 'tasks', on(state, 'tasks') && 'project'].filter(Boolean));
   const off = (m, list) => (on(state, m) ? list : []);
   return {
     lists: d.lists.filter((l) => kinds.has(l.kind)), items: d.items, events: off('calendar', d.events), notes: off('notes', d.notes),
-    contacts: off('contacts', d.contacts), gifts: off('gifts', visibleGifts(d.gifts, state.session?.user.id || null)),
+    contacts: off('contacts', d.contacts), gifts: off('contacts', visibleGifts(d.gifts, state.session?.user.id || null)),
     meals: off('meals', d.meals), expenses: off('expenses', d.expenses), chores: off('chores', d.chores),
   };
 }
@@ -952,7 +937,15 @@ function renderSearch(state) {
   <form class="search" data-form="search" role="search">
     <input name="q" type="search" autocomplete="off" aria-label="Suchen" placeholder="Was suchst du?" value="${attr(q)}" data-live="search" enterkeyhint="search">
   </form>
-  ${q.trim().length < 2 ? `<p class="empty">${esc(MSG.searchHint)}</p>` : list || emptyState('search', MSG.noResults)}`;
+  ${q.trim().length < 2 ? `<p class="empty">${esc(MSG.searchHint)}</p>` : list || didYouMean(state, q)}`;
+}
+
+/** Suche ohne Treffer: bis zu drei ähnliche Namen, ein Tipp sucht danach. Sonst der Rabe. */
+function didYouMean(state, q) {
+  const near = closestNames(searchable(state), q);
+  if (!near.length) return emptyState('search', MSG.noResults);
+  return `<p class="empty">${esc(MSG.noResults)}</p><section class="section">${group('meintest du …?')}${near.map((h) => `<button type="button" class="item" data-action="search-for" data-text="${attr(h.title)}">
+    <span class="t"><b>${esc(h.title)}</b><span>${esc(AREA[h.area])}</span></span>${icon('search')}</button>`).join('')}</section>`;
 }
 
 /** Liste als Text zum Teilen; Einkauf nach Bereich im Laden, Aufgaben nur die offenen. */
