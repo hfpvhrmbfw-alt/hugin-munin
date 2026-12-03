@@ -383,3 +383,9 @@ button.t.open[aria-expanded="true"] > b { font-weight:600; }
 /* Noch nicht beim Server: ein leiser, hohler Punkt am Zeilenende. */
 .pending-dot { flex:none; width:8px; height:8px; border:1.5px solid var(--muted); border-radius:50%; align-self:center; }
 .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); clip-path:inset(50%); white-space:nowrap; }
+
+/* Kontakt aufgeklappt: Telefon, E-Mail, Adresse zum Antippen und Kopieren. */
+.values { padding-left:var(--s4); border-bottom:1px solid var(--line); }
+.values .item:last-child { border-bottom:0; }
+.values a.t { color:var(--ink); text-decoration:none; }
+.values a.t > b { white-space:pre-line; color:var(--accent-text); }

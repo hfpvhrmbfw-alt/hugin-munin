@@ -494,6 +494,8 @@ const actions = {
     if (navigator.share) { try { await navigator.share({ title: list.name, text }); } catch { /* abgebrochen */ } return; }
     try { await navigator.clipboard.writeText(text); flash(MSG.listCopied); } catch { /* Kopieren nicht erlaubt */ }
   },
+  'contact-open': (el) => { state.contactOpen = state.contactOpen === el.dataset.id ? '' : el.dataset.id; render(); },
+  copy: async (el) => { try { await navigator.clipboard.writeText(el.dataset.text); haptic(); flash(MSG.copiedValue); } catch { /* Kopieren nicht erlaubt */ } },
   'search-for': (el) => { state.query = el.dataset.text; render('[data-live="search"]'); },
   'open-result': (el) => {
     const { area, id, list } = el.dataset;

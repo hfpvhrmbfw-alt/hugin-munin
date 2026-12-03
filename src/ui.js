@@ -96,6 +96,7 @@ const ICON = {
   gifts: '<rect x="4" y="9" width="16" height="11" rx="1.5"/><path d="M3 9h18M12 9v11M12 9c-2-4-6-4-6-1.5S12 9 12 9zM12 9c2-4 6-4 6-1.5S12 9 12 9z"/>',
   templates: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/>',
   search: '<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/>',
+  copy: '<rect x="8.5" y="8.5" width="11" height="11" rx="1.5"/><path d="M15.5 8.5V6A1.5 1.5 0 0 0 14 4.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5"/>',
   share: '<path d="M12 15V3.5M8 7.5l4-4 4 4"/><path d="M8.5 11H6.5A1.5 1.5 0 0 0 5 12.5v6A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-6a1.5 1.5 0 0 0-1.5-1.5h-2"/>',
 };
 const icon = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[name]}</svg>`;
@@ -734,15 +735,31 @@ function renderContacts(state) {
     if (state.editing === c.id) return contactForm(state, c);
     const b = nextBirthday(c, state.today);
     const sub = [c.birthday ? `geburtstag ${dayMonth(c.birthday)}${b && b.age !== null ? ` (wird ${b.age})` : ''}` : '', c.phone || ''].filter(Boolean).join(' · ');
-    return `<div class="item"><span class="t"><b>${esc(c.name)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</span>
+    const open = state.contactOpen === c.id;
+    const values = contactValues(c);
+    const name = values.length
+      ? `<button type="button" class="t open" data-action="contact-open" data-id="${c.id}" aria-expanded="${open}"><b>${esc(c.name)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</button>`
+      : `<span class="t"><b>${esc(c.name)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</span>`;
+    return `<div class="item">${name}
       ${c.phone ? `<a class="btn small" href="tel:${attr(c.phone.replace(/[^\d+]/g, ''))}">anrufen</a>` : ''}
-      <button class="iconbtn" type="button" data-action="edit" data-id="${c.id}" aria-label="Ändern" title="Ändern">${icon('edit')}</button></div>`;
+      <button class="iconbtn" type="button" data-action="edit" data-id="${c.id}" aria-label="Ändern" title="Ändern">${icon('edit')}</button></div>
+      ${open ? `<div class="values">${values.map((v) => `<div class="item"><a class="t" href="${attr(v.href)}"${v.external ? ' target="_blank" rel="noopener"' : ''}><span>${esc(v.label)}</span><b>${esc(v.text)}</b></a>
+        ${iconBtn('copy', `${v.label} kopieren`, `data-action="copy" data-text="${attr(v.text)}"`)}</div>`).join('')}</div>` : ''}`;
   }).join('');
   return `
   <h1 class="bigtitle">Kontakte</h1>
   ${soon.length ? `<section class="section">${group('nächste geburtstage')}${soon.map((b) => birthdayLine(state, byId.get(b.contactId), b)).join('')}</section>` : ''}
   <details><summary>neuer kontakt</summary><div>${contactForm(state, null)}</div></details>
   <section class="section">${group('alle')}${rows || emptyState('contacts', MSG.noContacts)}</section>`;
+}
+
+/** Telefon, E-Mail und Adresse eines Kontakts zum Antippen (Idee aus Magpie). Leere Felder fehlen. */
+function contactValues(c) {
+  return [
+    c.phone && { label: 'telefon', text: c.phone, href: `tel:${c.phone.replace(/[^\d+]/g, '')}` },
+    c.email && { label: 'e-mail', text: c.email, href: `mailto:${c.email}` },
+    c.address && { label: 'adresse', text: c.address, href: `https://maps.apple.com/?q=${encodeURIComponent(c.address.replace(/\s*\n\s*/g, ', '))}`, external: true },
+  ].filter(Boolean);
 }
 
 function contactForm(state, c) {

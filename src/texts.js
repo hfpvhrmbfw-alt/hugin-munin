@@ -109,6 +109,7 @@ export const MSG = {
   badBirthday: 'Geburtstag bitte als Tag und Monat, z. B. 24.12.',
   joinFailed: 'Kein Haushalt mit diesem Code gefunden.',
   copied: 'Code kopiert.',
+  copiedValue: 'kopiert',
   overdue: (n) => (n === 1 ? '1 Aufgabe überfällig' : `${n} Aufgaben überfällig`),
   shoppingOpen: (n) => (n === 0 ? 'Einkaufsliste leer' : n === 1 ? '1 Sache einzukaufen' : `${n} Sachen einzukaufen`),
   nothingToday: 'Heute steht nichts an.',
