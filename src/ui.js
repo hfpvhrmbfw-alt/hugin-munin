@@ -4,7 +4,7 @@ import { SHOPPING_CATEGORIES, REPEATS, MODULES, STORAGE_MODES, MEAL_SLOTS, CHORE
 import {
   groupShopping, sortTasks, itemsOf, overview, agenda, addDays, alive, tabLayout, addressFields, choreState, balances,
   settleUp, monthTotal, upcomingBirthdays, nextBirthday, mealWeek, pinnedNotes, visibleGifts, progress, weekStart,
-  shoppingHistory, search, monthGrid,
+  shoppingHistory, search, closestNames, monthGrid,
 } from './logic.js';
 import {
   APP_NAME, TABS, CATEGORY, REPEAT, REPEAT_EVERY, THEME, SYNC, MSG, MODULE, STORAGE, MEAL_SLOT, CHORE_UNIT, GIFT_STATUS, AREA, RAVEN,
@@ -952,7 +952,15 @@ function renderSearch(state) {
   <form class="search" data-form="search" role="search">
     <input name="q" type="search" autocomplete="off" aria-label="Suchen" placeholder="Was suchst du?" value="${attr(q)}" data-live="search" enterkeyhint="search">
   </form>
-  ${q.trim().length < 2 ? `<p class="empty">${esc(MSG.searchHint)}</p>` : list || emptyState('search', MSG.noResults)}`;
+  ${q.trim().length < 2 ? `<p class="empty">${esc(MSG.searchHint)}</p>` : list || didYouMean(state, q)}`;
+}
+
+/** Suche ohne Treffer: bis zu drei ähnliche Namen, ein Tipp sucht danach. Sonst der Rabe. */
+function didYouMean(state, q) {
+  const near = closestNames(searchable(state), q);
+  if (!near.length) return emptyState('search', MSG.noResults);
+  return `<p class="empty">${esc(MSG.noResults)}</p><section class="section">${group('meintest du …?')}${near.map((h) => `<button type="button" class="item" data-action="search-for" data-text="${attr(h.title)}">
+    <span class="t"><b>${esc(h.title)}</b><span>${esc(AREA[h.area])}</span></span>${icon('search')}</button>`).join('')}</section>`;
 }
 
 /** Liste als Text zum Teilen; Einkauf nach Bereich im Laden, Aufgaben nur die offenen. */

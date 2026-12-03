@@ -467,6 +467,7 @@ const actions = {
     if (navigator.share) { try { await navigator.share({ title: list.name, text }); } catch { /* abgebrochen */ } return; }
     try { await navigator.clipboard.writeText(text); flash(MSG.listCopied); } catch { /* Kopieren nicht erlaubt */ }
   },
+  'search-for': (el) => { state.query = el.dataset.text; render('[data-live="search"]'); },
   'open-result': (el) => {
     const { area, id, list } = el.dataset;
     if (area === 'shopping' || area === 'tasks') { state[LIST_KEY[area]] = list; navigate({ tab: area }); state.editing = id; }

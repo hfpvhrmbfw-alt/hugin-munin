@@ -569,23 +569,75 @@ export function search(data, query, max = 80) {
   const q = fold(query).trim();
   if (q.length < 2) return [];
   const words = q.split(/\s+/);
-  const hit = (...fields) => { const text = fold(fields.filter(Boolean).join(' ')); return words.every((w) => text.includes(w)); };
-  const lists = new Map(alive(data.lists).filter((l) => l.kind !== 'template').map((l) => [l.id, l]));
-  const out = [];
-  for (const i of alive(data.items)) {
-    const l = lists.get(i.list);
-    if (l && hit(i.title, i.note, i.quantity)) out.push({ area: l.kind, id: i.id, title: i.title, sub: l.name, list: l.id, done: i.done });
-  }
-  for (const l of lists.values()) if (l.kind === 'project' && hit(l.name)) out.push({ area: 'project', id: l.id, title: l.name, sub: '', list: l.id, done: l.archived });
-  for (const e of alive(data.events)) if (hit(e.title, e.notes)) out.push({ area: 'calendar', id: e.id, title: e.title, sub: e.startDate, list: null, done: false });
-  for (const n of alive(data.notes)) if (hit(n.title, n.body)) out.push({ area: 'notes', id: n.id, title: n.title || n.body.split('\n')[0], sub: n.title ? n.body.split('\n')[0] : '', list: null, done: false });
-  for (const c of alive(data.contacts)) if (hit(c.name, c.phone, c.email, c.address, c.note)) out.push({ area: 'contacts', id: c.id, title: c.name, sub: c.phone || c.email || '', list: null, done: false });
-  for (const g of alive(data.gifts)) if (hit(g.title, g.forName, g.note)) out.push({ area: 'gifts', id: g.id, title: g.title, sub: g.forName, list: null, done: g.status === 'given' });
-  for (const m of alive(data.meals)) if (hit(m.title, m.note)) out.push({ area: 'meals', id: m.id, title: m.title, sub: m.date, list: null, done: false });
-  for (const e of alive(data.expenses)) if (e.kind === 'expense' && hit(e.title)) out.push({ area: 'expenses', id: e.id, title: e.title, sub: e.date, list: null, done: false });
-  for (const c of alive(data.chores)) if (hit(c.title)) out.push({ area: 'chores', id: c.id, title: c.title, sub: '', list: null, done: false });
+  const out = searchRecords(data).filter((r) => { const text = fold(r.text.filter(Boolean).join(' ')); return words.every((w) => text.includes(w)); })
+    .map(({ text, ...hit }) => hit);
   const starts = (r) => (fold(r.title).startsWith(words[0]) ? 0 : 1);
   return out.sort((a, b) => a.done - b.done || starts(a) - starts(b) || a.title.localeCompare(b.title, 'de')).slice(0, max);
+}
+
+/** Alles, was die Suche kennt: Treffer-Felder plus `text`, die durchsuchten Werte. */
+function searchRecords(data) {
+  const lists = new Map(alive(data.lists).filter((l) => l.kind !== 'template').map((l) => [l.id, l]));
+  const out = [];
+  const add = (area, r, title, sub, text, extra = {}) => out.push({ area, id: r.id, title, sub, list: null, done: false, ...extra, text });
+  for (const i of alive(data.items)) {
+    const l = lists.get(i.list);
+    if (l) add(l.kind, i, i.title, l.name, [i.title, i.note, i.quantity], { list: l.id, done: i.done });
+  }
+  for (const l of lists.values()) if (l.kind === 'project') add('project', l, l.name, '', [l.name], { list: l.id, done: l.archived });
+  for (const e of alive(data.events)) add('calendar', e, e.title, e.startDate, [e.title, e.notes]);
+  for (const n of alive(data.notes)) add('notes', n, n.title || n.body.split('\n')[0], n.title ? n.body.split('\n')[0] : '', [n.title, n.body]);
+  for (const c of alive(data.contacts)) add('contacts', c, c.name, c.phone || c.email || '', [c.name, c.phone, c.email, c.address, c.note]);
+  for (const g of alive(data.gifts)) add('gifts', g, g.title, g.forName, [g.title, g.forName, g.note], { done: g.status === 'given' });
+  for (const m of alive(data.meals)) add('meals', m, m.title, m.date, [m.title, m.note]);
+  for (const e of alive(data.expenses)) if (e.kind === 'expense') add('expenses', e, e.title, e.date, [e.title]);
+  for (const c of alive(data.chores)) add('chores', c, c.title, '', [c.title]);
+  return out;
+}
+
+/** Zum Vergleichen von Namen: wie fold, dazu ß = ss, ohne Satzzeichen, in Wörtern. */
+const nameWords = (s) => fold(s).replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter((w) => w.length >= 2);
+
+/** Editierdistanz (Levenshtein): wie viele Buchstaben man ändern, einfügen oder streichen muss. */
+export function editDistance(a, b) {
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[b.length];
+}
+
+/** Wie ähnlich zwei Wörter sind, 0 bis 1. Ein Wortanfang ab 4 Buchstaben zählt fast wie gleich. */
+function wordLikeness(a, b) {
+  if (a === b) return 1;
+  if (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a))) return 0.85;
+  return 1 - editDistance(a, b) / Math.max(a.length, b.length);
+}
+
+/** Ab dieser Ähnlichkeit gilt ein Name als „meintest du“. „zahnartz“ zu „zahnarzt“ ist 0,75. */
+export const CLOSE_ENOUGH = 0.7;
+
+/**
+ * „Meintest du …?“ für eine Suche ohne Treffer (Idee aus Magpie, closestTitles): die gespeicherten Namen, die dem
+ * Gesuchten am nächsten kommen. Jedes gesuchte Wort nimmt das ähnlichste Wort im Namen, der Schnitt zählt.
+ * @returns {{area:string, id:string, title:string, list:string|null}[]} höchstens max, ähnlichste zuerst, Namen nur einmal
+ */
+export function closestNames(data, query, max = 3) {
+  const asked = nameWords(query);
+  if (!asked.length) return [];
+  const scored = [];
+  for (const r of searchRecords(data)) {
+    const have = nameWords(r.title);
+    if (!have.length) continue;
+    const score = asked.reduce((sum, w) => sum + Math.max(...have.map((h) => wordLikeness(w, h))), 0) / asked.length;
+    if (score >= CLOSE_ENOUGH) scored.push({ score, hit: { area: r.area, id: r.id, title: r.title, list: r.list } });
+  }
+  const seen = new Set();
+  return scored.sort((a, b) => b.score - a.score || a.hit.title.localeCompare(b.hit.title, 'de'))
+    .filter((s) => { const k = fold(s.hit.title); if (seen.has(k)) return false; seen.add(k); return true; })
+    .slice(0, max).map((s) => s.hit);
 }
 
 // ---- Fremde Kalender (ICS) ---------------------------------------------------------------
