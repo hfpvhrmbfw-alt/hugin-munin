@@ -16,7 +16,7 @@ Familienplaner für zwei, benannt nach Odins Raben „Gedanke“ und „Erinneru
 
 - **Einrichtung beim ersten Start:** Speicherort wählen und Module ankreuzen. Beides lässt sich später unter **Mehr** ändern.
 - **Speicherort:** nur auf dem Gerät, der Mac mini über Tailscale (mit der [Mac-App](docs/MAC-APP.md)) oder eine andere https-Adresse. Den Tunnel verwaltet die Tailscale-App, nicht Hugin & Munin.
-- **Module** (an/aus, Ausgeschaltetes verschwindet überall, die Daten bleiben): Einkauf, Aufgaben, Kalender, Essensplan, Haushaltsplan im Wechsel, Ausgaben mit „wer schuldet wem“, Projekte, Notizen, Pinnwand, Kontakte & Geburtstage, Geschenkideen (auf Wunsch nur für dich sichtbar, auch auf dem Server), Listen-Vorlagen. Unten stehen Heute, die ersten drei Module und Mehr; weitere Module stehen unter Mehr → Bereiche.
+- **Module** (an/aus, Ausgeschaltetes verschwindet überall, die Daten bleiben): Einkauf, Aufgaben (auch als Projekt mit Fortschritt), Kalender, Essensplan, Haushaltsplan im Wechsel, Ausgaben mit „wer schuldet wem“, Notizen (angeheftete stehen oben auf „heute“), Kontakte mit Geburtstagen und Geschenkideen (auf Wunsch nur für dich sichtbar, auch auf dem Server). Vorlagen speichert und fügt man im Menü unter dem Listennamen ein. Unten stehen Heute, die ersten drei Module und Mehr; weitere Module stehen unter Mehr → Bereiche.
 
 ## Version 3: Feinschliff, fremde Kalender, Erinnerungen
 
@@ -31,6 +31,14 @@ Familienplaner für zwei, benannt nach Odins Raben „Gedanke“ und „Erinneru
 - **Erinnerungen (Push):** morgens um 7:30 ein Überblick (Termine, fällige und überfällige Aufgaben, Geburtstage), 30 Minuten vor Terminen eine Erinnerung. Verschickt werden sie von der [Mac-App](docs/MAC-APP.md); ein einfacher PocketBase-Server kann das nicht. Auf dem iPhone nur, wenn die App auf dem Home-Bildschirm liegt (ab iOS 16.4).
 - **Sicherung:** der Server sichert jede Nacht um 3 Uhr selbst und behält die letzten 14 (`pb_data/backups`). Unter **Mehr** steht, wann auf diesem Gerät zuletzt gesichert wurde.
 - Oberflächenwörter durchgehend klein (Castra · Blei).
+
+## Version 4: ruhiger, in den Farben der Raben
+
+- **Farben aus den Holzschnitt-Raben:** Papier, Tinte, Gefieder-Blau als Akzent, Rabenauge-Rot nur für das, was jetzt zählt (überfällig, „jetzt“, aktiver Tab). Dunkel: Nacht-Indigo.
+- **Heute in zwei Blöcken:** „jetzt“ (Überfälliges, heutige Termine und Aufgaben, Essen, Haushalt, Geburtstage) und „bald“ (die nächsten fünf Dinge der Woche). Der Rest steht im Kalender und bei den Aufgaben.
+- **Ein Eingabefeld:** mit Uhrzeit wird es ein Termin, sonst eine Aufgabe (ein Tag im Text wird zur Fälligkeit).
+- **Weniger Module (12 → 8):** Projekte stehen bei den Aufgaben, die Pinnwand bei den Notizen, Geschenkideen bei den Kontakten, Vorlagen im Listenmenü. Alte Einstellungen werden umgeschrieben, Daten bleiben.
+- **Ruhiger:** Schilder als schlichter Text, der Stand des Abgleichs steht oben nur bei Problemen, Tipps erscheinen einmal unten, fremde Kalender und Kalender-Abo stehen unter Mehr → „kalender verbinden“, ein Plus im Kalender öffnet den ausführlichen Termin. Der Rabe hüpft nur noch, wenn die letzte Aufgabe einer Liste abgehakt ist.
 
 ## Aufbau
 

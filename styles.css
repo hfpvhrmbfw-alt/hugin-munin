@@ -1,13 +1,14 @@
 /* Castra · Blei (Anna): minimalistisch, mobil zuerst. Haarlinien, Luft, kleine Schreibweise.
-   Ein Akzent (Petrol) nur für das, was gerade zählt. Quelle: Artifact „Castra Stilfamilie“, Stand 10/2026. */
+   Farben aus den Holzschnitt-Raben (12/2026): Papier, Tinte, Gefieder-Blau als Akzent,
+   Rabenauge-Rot (--eye) nur für das, was jetzt zählt: überfällig, heute, der aktive Tab. */
 /* Schriften liegen in fonts/ (SIL Open Font License), damit die App ohne Google und offline gleich aussieht. */
 @font-face { font-family:"Asap"; src:url("fonts/asap.woff2") format("woff2"); font-weight:400 600; font-display:swap; }
 @font-face { font-family:"Chivo Mono"; src:url("fonts/chivo-mono.woff2") format("woff2"); font-weight:400 500; font-display:swap; }
 :root {
-  --bg:#FAFAF8; --surface:#FFFFFF; --sunken:#EFEFEB; --line:#E3E3DE; --ink:#111111; --muted:#5C5C58; --faint:#9A9A95;
-  --accent:#0B7A74; --accent-text:#08665F; --accent-hover:#096A64; --accent-tint:#DCEFED; --accent-ink:#FFFFFF;
-  --ok:#2B6B3A; --ok-tint:#DCE8DA; --warn:#7A5200; --warn-tint:#F1E3C4;
-  --err:#A3182B; --err-tint:#F2D3D3; --info:#1F4E8C; --info-tint:#D6E0EC;
+  --bg:#F3EEE3; --surface:#FBF8F1; --sunken:#E9E2D3; --line:#DDD3C0; --ink:#141B26; --muted:#5E5546; --faint:#8E836E;
+  --accent:#2C4A6E; --accent-text:#2C4A6E; --accent-hover:#233C5A; --accent-tint:#DCE3EA; --accent-ink:#FBF8F1;
+  --ok:#3F6A35; --ok-tint:#DDE6D3; --warn:#7A5200; --warn-tint:#F1E3C4;
+  --err:#B53A24; --err-tint:#F2DDD5; --info:#2C4A6E; --info-tint:#DCE3EA; --eye:#B53A24;
   --font-title:"Asap",system-ui,sans-serif; --font-body:"Asap",system-ui,sans-serif; --font-label:"Chivo Mono",ui-monospace,monospace;
   --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:24px; --s6:32px; --s7:48px; --s8:64px;
   --r-card:12px; --r-control:10px; --r-control-s:6px; --tap:48px; --row-air:16px;
@@ -16,17 +17,17 @@
   --p0:#9A4A2A; --p1:#3B5B8F; --p2:#5F6A1E; --p3:#7E3D72;
 }
 [data-theme="dark"] {
-  --bg:#0E0E0E; --surface:#171717; --sunken:#222222; --line:#2E2E2E; --ink:#EDEDEA; --muted:#A6A6A1; --faint:#6C6C68;
-  --accent:#3EC2B8; --accent-text:#6ED6CD; --accent-hover:#5ACFC6; --accent-tint:#0F2F2C; --accent-ink:#0A0A0A;
-  --ok:#7FC48F; --ok-tint:#233226; --warn:#E0B25A; --warn-tint:#352B17;
-  --err:#F08A8F; --err-tint:#3A2123; --info:#8DB4EA; --info-tint:#1E2A3A; color-scheme:dark;
+  --bg:#0E131B; --surface:#151C27; --sunken:#1C2532; --line:#263140; --ink:#ECE5D6; --muted:#A99F8C; --faint:#7A715F;
+  --accent:#8FB0D8; --accent-text:#A9C3E3; --accent-hover:#A9C3E3; --accent-tint:#1B2A3D; --accent-ink:#0E131B;
+  --ok:#8FBF7F; --ok-tint:#1E2A1D; --warn:#E0B25A; --warn-tint:#352B17;
+  --err:#E2684D; --err-tint:#3A1F19; --info:#8FB0D8; --info-tint:#1B2A3D; --eye:#E2684D; color-scheme:dark;
   --p0:#E39A78; --p1:#93B2E6; --p2:#BFC97A; --p3:#D99BCB;
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
-  --bg:#0E0E0E; --surface:#171717; --sunken:#222222; --line:#2E2E2E; --ink:#EDEDEA; --muted:#A6A6A1; --faint:#6C6C68;
-  --accent:#3EC2B8; --accent-text:#6ED6CD; --accent-hover:#5ACFC6; --accent-tint:#0F2F2C; --accent-ink:#0A0A0A;
-  --ok:#7FC48F; --ok-tint:#233226; --warn:#E0B25A; --warn-tint:#352B17;
-  --err:#F08A8F; --err-tint:#3A2123; --info:#8DB4EA; --info-tint:#1E2A3A; color-scheme:dark;
+  --bg:#0E131B; --surface:#151C27; --sunken:#1C2532; --line:#263140; --ink:#ECE5D6; --muted:#A99F8C; --faint:#7A715F;
+  --accent:#8FB0D8; --accent-text:#A9C3E3; --accent-hover:#A9C3E3; --accent-tint:#1B2A3D; --accent-ink:#0E131B;
+  --ok:#8FBF7F; --ok-tint:#1E2A1D; --warn:#E0B25A; --warn-tint:#352B17;
+  --err:#E2684D; --err-tint:#3A1F19; --info:#8FB0D8; --info-tint:#1B2A3D; --eye:#E2684D; color-scheme:dark;
   --p0:#E39A78; --p1:#93B2E6; --p2:#BFC97A; --p3:#D99BCB; } }
 @media (min-width:600px) { :root { --gutter:24px; } }
 
@@ -60,7 +61,7 @@ code { font:14px var(--font-label); background:var(--sunken); padding:2px 6px; b
 .tabbar [role="tab"]::after { content:""; width:4px; height:4px; border-radius:50%; background:transparent; }
 .tabbar [role="tab"]:hover { color:var(--ink); }
 .tabbar [role="tab"][aria-selected="true"] { color:var(--ink); font-weight:500; }
-.tabbar [role="tab"][aria-selected="true"]::after { background:var(--accent); }
+.tabbar [role="tab"][aria-selected="true"]::after { background:var(--eye); }
 @media (min-width:760px) { .tabbar { left:50%; right:auto; width:min(100%, var(--maxw)); transform:translateX(-50%); border-left:1px solid var(--line); border-right:1px solid var(--line); } }
 
 /* ---------- Inhalt ---------- */
@@ -96,16 +97,20 @@ button.item:hover { background:var(--sunken); }
 .check.inline { flex:none; display:inline-flex; margin-right:var(--s4); }
 
 .fill { font:400 14px var(--font-label); color:var(--muted); }
-.tag { display:inline-block; font:400 12px/1 var(--font-label); letter-spacing:.01em; text-transform:lowercase; border:1px solid var(--line); color:var(--muted); padding:3px 6px; margin-left:4px; border-radius:var(--r-control-s); white-space:nowrap; vertical-align:1px; }
-.tag.acc { border-color:var(--accent-text); color:var(--accent-text); }
-.tag.inv { background:var(--ink); border-color:var(--ink); color:var(--bg); }
+/* Schilder als schlichter Text, kein Kästchen: „seit di.“ in Rot, „wichtig“ als roter Punkt. */
+.tag { display:inline; font:400 12px/1 var(--font-label); letter-spacing:.01em; text-transform:lowercase; color:var(--muted); margin-left:6px; white-space:nowrap; }
+.tag + .tag::before { content:"· "; color:var(--faint); }
+.tag.acc { color:var(--accent-text); }
+.tag.inv { font-size:0; margin-left:6px; } .tag.inv::after { content:""; display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--eye); vertical-align:1px; }
+.tag + .tag.inv::before { content:none; }
 
 .note { border-left:3px solid var(--accent); background:var(--accent-tint); padding:12px 16px; margin:var(--s3) 0; border-radius:0 var(--r-card) var(--r-card) 0; }
 .note .cap { color:var(--accent-text); font-weight:500; margin-right:var(--s3); }
 .note.info { border-color:var(--info); background:var(--info-tint); } .note.info .cap { color:var(--info); }
 .note.hint p { margin:var(--s1) 0 var(--s2); } .note.hint .actions-row { margin:0; }
 .more-link .t span { color:var(--muted); }
-.group.is-today { color:var(--accent-text); font-weight:500; }
+.group.is-today { color:var(--ink); font-weight:500; }
+.section > .group.is-today::before { content:""; display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--eye); margin-right:7px; vertical-align:1px; }
 
 /* ---------- Bedienelemente ---------- */
 .btn { display:inline-flex; align-items:center; justify-content:center; gap:var(--s2); font:500 15px/1 var(--font-body); padding:0 18px; min-height:var(--tap); border:1px solid var(--line); background:var(--surface); color:var(--ink); cursor:pointer; text-decoration:none; border-radius:var(--r-control); white-space:nowrap; }
@@ -320,7 +325,7 @@ button.item.done .t > b { color:var(--faint); text-decoration:line-through; }
 .mday { display:flex; flex-direction:column; align-items:center; gap:3px; min-height:var(--tap); padding:6px 0 4px; border:0; border-bottom:1px solid var(--line); background:transparent; color:var(--ink); font:400 15px/1 var(--font-body); font-variant-numeric:tabular-nums; cursor:pointer; -webkit-tap-highlight-color:transparent; }
 .mday span { display:grid; place-items:center; width:30px; height:30px; border-radius:50%; }
 .mday.out { color:var(--faint); }
-.mday.is-today span { color:var(--accent-text); font-weight:600; }
+.mday.is-today span { color:var(--eye); font-weight:600; }
 .mday[aria-pressed="true"] span { background:var(--ink); color:var(--bg); }
 .mday i { display:flex; gap:3px; height:5px; }
 .mday i b { width:5px; height:5px; border-radius:50%; background:var(--accent); }
@@ -363,7 +368,8 @@ button.t.open[aria-expanded="true"] > b { font-weight:600; }
 .section.compact .item { min-height:44px; padding:2px 0; }
 .section.compact .check, .section.compact button.t.open { min-height:44px; }
 
-.tag.late { border-color:var(--err); color:var(--err); }
+.tag.late { color:var(--eye); }
+.meta-line .late { color:var(--eye); font-weight:500; }
 
 /* Gerade gespeichert: kurz hervorheben */
 .fresh { animation:fresh 1.6s ease-out; }
@@ -379,6 +385,23 @@ button.t.open[aria-expanded="true"] > b { font-weight:600; }
 .toast.flash { padding:var(--s3) var(--s4); }
 .section.compact { margin:0; }
 .section.compact .group { padding:var(--s3) 0 0; }
+
+/* ---------- Titel mit Knopf (Kalender: neuer Termin) ---------- */
+.titlebar { display:flex; align-items:flex-end; justify-content:space-between; gap:var(--s2); }
+.titlebar .iconbtn { margin:0 calc(var(--s3) * -1) 0 0; color:var(--accent-text); }
+
+/* ---------- Hinweise unten: etwas ruhiger als „rückgängig“ ---------- */
+.toast.hint { background:var(--surface); color:var(--ink); border:1px solid var(--line); font-family:var(--font-body); line-height:1.4; padding:var(--s3) var(--s1) var(--s3) var(--s4); flex-wrap:wrap; }
+.toast.hint span { flex:1 1 200px; }
+.toast.hint .btn { color:var(--accent-text); }
+
+/* ---------- Einrichtung: Module als kompakte Auswahl ---------- */
+.chips { display:grid; grid-template-columns:1fr 1fr; gap:var(--s2); padding:var(--s1) 0; }
+.chip { display:flex; align-items:center; gap:var(--s2); min-height:var(--tap); padding:0 var(--s3); border:1px solid var(--line); border-radius:var(--r-control); background:var(--surface); cursor:pointer; -webkit-tap-highlight-color:transparent; }
+.chip input { appearance:none; flex:none; width:20px; height:20px; margin:0; border:1.5px solid var(--muted); border-radius:var(--r-control-s); background:var(--surface); }
+.chip input:checked { background:var(--accent); border-color:var(--accent); box-shadow:inset 0 0 0 3px var(--surface); }
+.chip:has(input:checked) { border-color:var(--accent); }
+.chip input:focus-visible { outline:2px solid var(--accent-text); outline-offset:2px; }
 
 /* Noch nicht beim Server: ein leiser, hohler Punkt am Zeilenende. */
 .pending-dot { flex:none; width:8px; height:8px; border:1.5px solid var(--muted); border-radius:50%; align-self:center; }
