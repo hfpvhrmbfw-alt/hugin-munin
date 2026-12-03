@@ -598,13 +598,16 @@ function searchRecords(data) {
 /** Zum Vergleichen von Namen: wie fold, dazu ß = ss, ohne Satzzeichen, in Wörtern. */
 const nameWords = (s) => fold(s).replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter((w) => w.length >= 2);
 
-/** Editierdistanz (Levenshtein): wie viele Buchstaben man ändern, einfügen oder streichen muss. */
+/** Editierdistanz: wie viele Buchstaben man ändern, einfügen, streichen oder vertauschen muss („mlich“ → „milch“ ist 1). */
 export function editDistance(a, b) {
-  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  let before = []; let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
   for (let i = 1; i <= a.length; i++) {
     const cur = [i];
-    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-    prev = cur;
+    for (let j = 1; j <= b.length; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) cur[j] = Math.min(cur[j], before[j - 2] + 1);
+    }
+    before = prev; prev = cur;
   }
   return prev[b.length];
 }
@@ -616,7 +619,7 @@ function wordLikeness(a, b) {
   return 1 - editDistance(a, b) / Math.max(a.length, b.length);
 }
 
-/** Ab dieser Ähnlichkeit gilt ein Name als „meintest du“. „zahnartz“ zu „zahnarzt“ ist 0,75. */
+/** Ab dieser Ähnlichkeit gilt ein Name als „meintest du“: „zahnartz“ zu „zahnarzt“ ist 0,875, „auto“ zu „brot“ 0,25. */
 export const CLOSE_ENOUGH = 0.7;
 
 /**

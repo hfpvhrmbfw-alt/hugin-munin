@@ -39,9 +39,11 @@ const data = (over = {}) => ({ lists: [], items: [], events: [], notes: [], cont
 const ev = (id, title) => ({ id, title, notes: '', startDate: '2026-12-01', deleted: false });
 
 test('Editierdistanz', () => {
-  assert.equal(editDistance('zahnartz', 'zahnarzt'), 2);
+  assert.equal(editDistance('zahnartz', 'zahnarzt'), 1);
   assert.equal(editDistance('', 'abc'), 3);
   assert.equal(editDistance('milch', 'milch'), 0);
+  assert.equal(editDistance('mlich', 'milch'), 1);
+  assert.equal(editDistance('kitten', 'sitting'), 3);
 });
 
 test('Meintest du: „Zahnartz“ → „Zahnarzt“, die normale Suche findet nichts', () => {
