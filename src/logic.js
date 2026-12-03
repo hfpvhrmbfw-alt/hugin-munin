@@ -643,6 +643,15 @@ export function closestNames(data, query, max = 3) {
     .slice(0, max).map((s) => s.hit);
 }
 
+// ---- Noch nicht gesendet ----------------------------------------------------------
+
+/**
+ * IDs der Einträge, die noch im Ausgang liegen, also noch nicht beim Server sind.
+ * @param {Record<string, number>|null} outbox Meta 'outbox', Schlüssel "sammlung/id"
+ * @returns {Set<string>}
+ */
+export const pendingIds = (outbox) => new Set(Object.keys(outbox || {}).map((k) => k.slice(k.indexOf('/') + 1)));
+
 // ---- Papierkorb ---------------------------------------------------------------------
 
 /** So lange steht Gelöschtes im Papierkorb. */

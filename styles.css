@@ -379,3 +379,7 @@ button.t.open[aria-expanded="true"] > b { font-weight:600; }
 .toast.flash { padding:var(--s3) var(--s4); }
 .section.compact { margin:0; }
 .section.compact .group { padding:var(--s3) 0 0; }
+
+/* Noch nicht beim Server: ein leiser, hohler Punkt am Zeilenende. */
+.pending-dot { flex:none; width:8px; height:8px; border:1.5px solid var(--muted); border-radius:50%; align-self:center; }
+.sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); clip-path:inset(50%); white-space:nowrap; }

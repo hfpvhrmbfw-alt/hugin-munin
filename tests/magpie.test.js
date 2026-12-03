@@ -1,7 +1,7 @@
 // Regeln nach Ideen aus Magpie (github.com/diet103/magpie): Einkauf ohne Doppelte, „meintest du“, Papierkorb, Zutaten.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { shoppingAdd, closestNames, editDistance, search, trash, mergeRemote } from '../src/logic.js';
+import { shoppingAdd, closestNames, editDistance, search, trash, mergeRemote, pendingIds } from '../src/logic.js';
 import { change, sanitizeItem } from '../src/model.js';
 
 const item = (id, title, extra = {}) => ({ id, list: 'L', title, done: false, deleted: false, changedAt: 1, sort: 1, ...extra });
@@ -103,4 +103,10 @@ test('Papierkorb: Wiederherstellen ist eine neue Änderung und setzt sich beim A
   const { put } = mergeRemote([gone], [back], new Set());
   assert.equal(put[0].deleted, false);
   assert.equal(trash(data({ items: [back] }), NOW, null).length, 0);
+});
+
+test('Noch nicht gesendet: IDs aus dem Ausgang', () => {
+  assert.deepEqual([...pendingIds({ 'items/abc': 5, 'events/xyz': 7 })], ['abc', 'xyz']);
+  assert.equal(pendingIds(null).size, 0);
+  assert.equal(pendingIds({}).size, 0);
 });

@@ -5,7 +5,7 @@ import {
 } from './model.js';
 import {
   splitQuickAdd, itemsOf, serverAddress, fromTemplate, parseAmount, parseDayMonth,
-  shoppingHistory, shoppingAdd, parseIcs, icsName, addDays, alive, guessCategory, parseQuickWhen, dayNumber,
+  shoppingHistory, shoppingAdd, pendingIds, parseIcs, icsName, addDays, alive, guessCategory, parseQuickWhen, dayNumber,
 } from './logic.js';
 import * as storage from './storage.js';
 import { createClient, markDirty, syncOnce, subscribe } from './sync.js';
@@ -41,6 +41,7 @@ const state = {
   installHint: '', // 'ios' | 'prompt' | '' : Hinweis „auf den Home-Bildschirm“
   backupDue: false, // nur auf diesem Gerät und lange nicht gesichert
   sync: { status: 'local', at: 0, message: '' },
+  pending: new Set(), // IDs, die noch nicht beim Server sind (Ausgang)
   today: localToday(),
   setup: false, // Einrichtung beim ersten Start
   setupMode: 'local', // gewählter Speicherort im Formular
@@ -74,6 +75,7 @@ function render(focusSelector) {
   lastTab = state.tab;
   root.innerHTML = renderShell(state);
   for (const d of root.querySelectorAll('details:not([open])')) if (opened.has(key(d))) d.open = true;
+  markPending();
   if (state.fresh) { showFresh(state.fresh); state.fresh = ''; return; }
   const el = keep ? root.querySelector(keep) : null;
   if (!el) return;
@@ -81,6 +83,26 @@ function render(focusSelector) {
   if (!typed) return;
   if (el.value !== typed.value) el.value = typed.value;
   try { el.setSelectionRange(typed.start, typed.start); } catch { /* kein Textfeld */ }
+}
+
+/** Zeilen von Einträgen, die noch nicht beim Server sind, bekommen einen ruhigen Punkt (Idee aus Magpie). */
+function markPending() {
+  for (const id of state.pending) {
+    for (const el of root.querySelectorAll(`[data-id="${id}"]`)) {
+      const row = el.closest('.item') || el;
+      if (row.classList.contains('pending')) continue;
+      row.classList.add('pending');
+      row.insertAdjacentHTML('beforeend', `<span class="pending-dot" title="${MSG.pending}"><span class="sr">${MSG.pending}</span></span>`);
+    }
+  }
+}
+
+/** Ausgang neu lesen; true, wenn sich die Markierungen ändern. */
+async function loadPending() {
+  const next = state.session?.household ? pendingIds(await store.getMeta('outbox')) : new Set();
+  const changed = next.size !== state.pending.size || [...next].some((id) => !state.pending.has(id));
+  state.pending = next;
+  return changed;
 }
 
 /** Gerade gespeicherten Eintrag in den Blick holen und kurz hervorheben. */
@@ -181,7 +203,7 @@ async function save(collection, record) {
   const arr = state.data[collection];
   const i = arr.findIndex((r) => r.id === record.id);
   if (i >= 0) arr[i] = record; else arr.push(record);
-  if (state.session?.household) { await markDirty(store, collection, record); scheduleSync(600); }
+  if (state.session?.household) { await markDirty(store, collection, record); state.pending.add(record.id); scheduleSync(600); }
 }
 
 const update = (collection, id, fields) => {
@@ -393,10 +415,14 @@ async function runSync() {
   setSync('syncing');
   try {
     const r = await syncOnce(client, store, state.session.household.id);
-    if (r.pulled) { await loadData(); await ensureLists(); render(); }
+    if (r.pulled) await loadData();
+    const marks = await loadPending();
+    if (r.pulled) await ensureLists();
+    if (r.pulled || marks) render();
     setSync('ok');
     refreshFeeds();
   } catch (err) {
+    if (await loadPending()) render();
     setSync(navigator.onLine === false ? 'offline' : 'error', errorText(err));
   } finally {
     syncing = false;
@@ -936,6 +962,7 @@ async function start() {
   state.session = (await store.getMeta('session')) || null;
   applyTheme();
   await loadData();
+  await loadPending();
   state.feeds = (await store.getMeta('feeds')) || {};
   state.calView = (await store.getMeta('calView')) === 'month' ? 'month' : 'list';
   state.lastExport = (await store.getMeta('lastExport')) || '';
